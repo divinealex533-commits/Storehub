@@ -17,7 +17,7 @@
   --c-soft: 199 203 221;
   --c-muted: 163 169 194;
   --c-placeholder: 126 133 163;
-  --c-accent-text: 147 187 253;
+  --c-accent-text: 196 167 255;
   --c-success: 110 231 183;
   --c-warn: 252 211 77;
   --c-danger: 252 165 181;
@@ -36,7 +36,7 @@ html.light {
   --c-soft: 58 64 92;
   --c-muted: 90 97 126;
   --c-placeholder: 124 131 158;
-  --c-accent-text: 29 78 216;
+  --c-accent-text: 109 40 217;
   --c-success: 4 120 87;
   --c-warn: 161 98 7;
   --c-danger: 190 18 60;
@@ -109,7 +109,7 @@ body {
 
 /* Gradient headline text */
 .text-gradient {
-  background: linear-gradient(100deg, #ffffff 10%, #c9beff 45%, #8b72ff 75%);
+  background: linear-gradient(100deg, #ffffff 5%, #c4a7ff 40%, #fb923c 85%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

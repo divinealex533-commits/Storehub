@@ -1,17 +1,14 @@
-export default function Logo({ name }: { name: string }) {
-  const words = name.split(' ');
-  const first = words.length > 1 ? words.slice(0, Math.ceil(words.length / 2)).join(' ') : name;
-  const rest = words.length > 1 ? words.slice(Math.ceil(words.length / 2)).join(' ') : '';
+/** The Resellers Marketplace logo (white-text version for the dark theme). */
+export default function Logo({ name, tagline = false, className }: { name: string; tagline?: boolean; className?: string }) {
   return (
-    <span className="flex items-center gap-2">
-      <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-[#22D3EE] font-display text-lg font-bold text-white">
-        {name.slice(0, 1).toUpperCase()}
-      </span>
-      {/* Long names stack onto two lines on phones */}
-      <span className="font-display text-[15px] font-bold leading-[1.1] text-white sm:text-lg sm:leading-tight">
-        {first}
-        {rest && <><br className="sm:hidden" /><span className="hidden sm:inline"> </span>{rest}</>}
-      </span>
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={tagline ? '/brand/logo-tagline.png' : '/brand/logo.png'}
+      alt={name}
+      width={tagline ? 729 : 430}
+      height={tagline ? 240 : 120}
+      className={className ?? (tagline ? 'h-20 w-auto' : 'h-9 w-auto sm:h-10')}
+      decoding="async"
+    />
   );
 }

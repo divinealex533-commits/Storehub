@@ -48,7 +48,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
     <>
       {f.fullStorefront ? (
         <section className="relative overflow-hidden border-b border-line">
-          <div aria-hidden="true" className="absolute inset-0 opacity-40" style={{ background: `radial-gradient(700px circle at 15% 0%, ${accent ?? '#2563EB'}66, transparent 60%)` }} />
+          <div aria-hidden="true" className="absolute inset-0 opacity-40" style={{ background: `radial-gradient(700px circle at 15% 0%, ${accent ?? '#7C3AED'}66, transparent 60%)` }} />
           <div className="container-x relative py-12 sm:py-16">
             <h1 className="max-w-2xl font-display text-[clamp(30px,5vw,52px)] font-bold leading-tight text-white">
               {(f.theme && store.tagline) || `Welcome to ${store.name}`}

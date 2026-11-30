@@ -16,7 +16,7 @@ const config: Config = {
         soft: 'rgb(var(--c-soft) / <alpha-value>)',
         muted: 'rgb(var(--c-muted) / <alpha-value>)',
         placeholder: 'rgb(var(--c-placeholder) / <alpha-value>)',
-        accent: { DEFAULT: '#2563EB', hover: '#1D4ED8', text: 'rgb(var(--c-accent-text) / <alpha-value>)' },
+        accent: { DEFAULT: '#7C3AED', hover: '#6D28D9', text: 'rgb(var(--c-accent-text) / <alpha-value>)' },
         success: 'rgb(var(--c-success) / <alpha-value>)',
         warn: 'rgb(var(--c-warn) / <alpha-value>)',
         danger: 'rgb(var(--c-danger) / <alpha-value>)',

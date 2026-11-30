@@ -33,7 +33,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       <div className="flex-1">{children}</div>
       <footer className="border-t border-line py-8 text-sm text-muted">
         <div className="container-x flex flex-wrap items-center justify-between gap-4">
-          <span>© {new Date().getFullYear()} {s.name}</span>
+          <div className="space-y-2"><Logo name={s.name} tagline className="h-14 w-auto" /><div>© {new Date().getFullYear()} {s.name}</div></div>
           <div className="flex flex-wrap gap-4">
             <a href="/developers" className="hover:text-white">API for resellers</a>
             {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="hover:text-white">WhatsApp</a>}
