@@ -139,8 +139,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               </p>
             </ActionForm>
           )}
-          {customer && f.wallet && <Link href={`${base}/account#wallet`} className="btn btn-ghost w-full">Top up wallet</Link>}
-          <Link href={`${base}/account#report`} className="block text-center text-xs text-muted hover:text-danger">Problem with this store? Report it</Link>
+          {customer && f.wallet && <Link href={`${base}/account?tab=wallet`} className="btn btn-ghost w-full">Top up wallet</Link>}
+          <Link href={`${base}/account?tab=help`} className="block text-center text-xs text-muted hover:text-danger">Problem with this store? Report it</Link>
         </aside>
       </div>
     </div>

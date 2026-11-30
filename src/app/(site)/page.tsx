@@ -27,6 +27,11 @@ const COMPARE: { label: string; plans: [boolean, boolean, boolean] }[] = [
   { label: 'Featured first on the marketplace', plans: [false, false, true] },
 ];
 
+const PLATFORMS = [
+  ['📸', 'Instagram'], ['📘', 'Facebook'], ['🎵', 'TikTok'], ['🐦', 'Twitter / X'], ['👻', 'Snapchat'], ['📞', 'Google Voice'],
+  ['💬', 'TextNow'], ['✉️', 'Gmail'], ['📧', 'Outlook'], ['✈️', 'Telegram'], ['🟢', 'WhatsApp'], ['🛡️', 'VPNs'],
+] as const;
+
 const FEATURES = [
   { icon: '🔑', title: 'Logs pool', text: 'Add logins one by one or paste hundreds at once. Encrypted, sold once, oldest first.' },
   { icon: '💳', title: 'Online checkout', text: 'Customers pay with Flutterwave or Paystack. Logs are delivered the second they pay.' },
@@ -136,6 +141,17 @@ export default async function Home() {
             </ul>
           </div>
           <DashboardPreview />
+        </div>
+      </section>
+
+      {/* ── Platforms marquee ──────────────── */}
+      <section aria-label="What sellers sell" className="fade-x overflow-hidden border-t border-line py-5">
+        <div className="flex w-max animate-marquee gap-3">
+          {[...PLATFORMS, ...PLATFORMS].map((p, i) => (
+            <span key={i} className="flex items-center gap-2 rounded-full border border-line2 bg-panel/60 px-4 py-2 text-sm text-soft">
+              <span className="emoji" aria-hidden="true">{p[0]}</span>{p[1]}
+            </span>
+          ))}
         </div>
       </section>
 

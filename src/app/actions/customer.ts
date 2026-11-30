@@ -126,7 +126,7 @@ export async function buy(_: FormState, fd: FormData): Promise<FormState> {
     if (method === 'WALLET') {
       const r = await buyWithWallet({ store: s.store, customerId: customer.id, listingId, quantity, coupon });
       await logActivity({ storeId: s.store.id, actor: 'customer', actorName: customer.name, action: 'order.paid', detail: `${customer.name} bought ${quantity} × ${r.title} from ${s.store.name} (wallet).` });
-      target = `${s.base}/account?bought=1`;
+      target = `${s.base}/account?tab=orders&bought=1`;
     } else {
       const provider = method === 'PAYSTACK' ? 'PAYSTACK' : 'FLUTTERWAVE';
       const c = await startCheckout({ store: s.store, customerId: customer.id, listingId, quantity, coupon });
@@ -199,7 +199,7 @@ export async function startTopup(_: FormState, fd: FormData): Promise<FormState>
     email: customer.email,
     name: customer.name,
     origin: originFrom(await headers()),
-    returnTo: `${s.base}/account`,
+    returnTo: `${s.base}/account?tab=wallet`,
     storeId: s.store.id,
     customerId: customer.id,
     description: `Wallet top-up at ${s.store.name}`,
