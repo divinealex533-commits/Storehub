@@ -13,15 +13,16 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       {s.announcement && <div className="bg-accent px-4 py-2 text-center text-sm font-medium text-white">{s.announcement}</div>}
       <header className="sticky top-0 z-30 border-b border-line bg-ink/85 backdrop-blur">
         <div className="container-x flex items-center justify-between gap-3 py-3">
-          <Link href="/"><Logo name={s.name} /></Link>
-          <nav className="flex items-center gap-1 text-sm sm:gap-2">
-            <Link href="/marketplace" className="rounded-lg px-3 py-2 font-medium text-soft hover:text-white">Marketplace</Link>
-            <Link href="/#plans" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white sm:block">Plans</Link>
+          <Link href="/" className="shrink-0"><Logo name={s.name} /></Link>
+          <nav className="flex items-center gap-1 whitespace-nowrap text-sm sm:gap-2">
+            <Link href="/marketplace" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white sm:block">Marketplace</Link>
+            <Link href="/#plans" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white md:block">Plans</Link>
+            <Link href="/#faq" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white md:block">FAQ</Link>
             {session ? (
               <Link href={session.role === 'ADMIN' ? '/admin' : '/dashboard'} className="btn btn-primary btn-sm">Dashboard</Link>
             ) : (
               <>
-                <Link href="/login" className="rounded-lg px-3 py-2 font-medium text-soft hover:text-white">Log in</Link>
+                <Link href="/login" className="rounded-lg px-2.5 py-2 font-medium text-soft hover:text-white">Log in</Link>
                 <Link href="/signup" className="btn btn-primary btn-sm">Start selling</Link>
               </>
             )}
