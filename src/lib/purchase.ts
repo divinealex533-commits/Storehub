@@ -91,6 +91,7 @@ export async function buyWithWallet(opts: {
 }) {
   const { store, customerId, quantity } = opts;
   if (!features(store).wallet) throw new BuyError('This store does not use wallets.');
+  await releaseExpiredCheckouts(store.id);
   const { listing, percent, couponId, unit } = await priceFor(store, opts.listingId, quantity, opts.coupon);
   const total = unit * quantity;
   const commission = await commissionOn(unit);
@@ -186,7 +187,10 @@ export async function creditTopup(customerId: string, amount: number) {
     if (features(store).referrals && c.referredById && !c.referralPaid && amount >= store.referralMinDeposit && store.referralPercent > 0) {
       const bonus = Math.floor((amount * store.referralPercent) / 100);
       await tx.customer.update({ where: { id: c.id }, data: { referralPaid: true } });
-      if (bonus > 0) {
+      // The seller sets the bonus %, so the seller pays it from their earnings. No balance, no bonus:
+      // the site never credits money that nobody paid in.
+      const funded = bonus > 0 ? (await tx.store.updateMany({ where: { id: store.id, balance: { gte: bonus } }, data: { balance: { decrement: bonus } } })).count : 0;
+      if (funded) {
         await tx.customer.update({ where: { id: c.referredById }, data: { balance: { increment: bonus } } });
         await tx.walletTx.create({ data: { storeId: store.id, customerId: c.referredById, type: 'REFERRAL', amount: bonus, description: `Referral bonus: ${c.name} topped up` } });
       }
@@ -220,6 +224,7 @@ export async function buyAsReseller(userId: string, listingId: string, quantity:
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new BuyError('quantity must be between 1 and 100.');
   const listing = await prisma.listing.findFirst({ where: { id: listingId, active: true, hiddenByAdmin: false }, include: { store: true } });
   if (!listing || !features(listing.store).live) throw new BuyError('That product is not available.');
+  await releaseExpiredCheckouts(listing.storeId);
   const unit = listing.price;
   const total = unit * quantity;
   const commission = await commissionOn(unit);

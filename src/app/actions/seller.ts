@@ -165,6 +165,10 @@ export async function saveStoreSettings(_: FormState, fd: FormData): Promise<For
     if (Number.isFinite(min)) data.referralMinDeposit = kobo(Math.max(0, min));
   }
   await prisma.store.update({ where: { id: store.id }, data });
+  const p = parsed.data;
+  if (p.bankName !== (store.bankName ?? '') || p.accountNumber !== (store.accountNumber ?? '') || p.accountName !== (store.accountName ?? '')) {
+    await logActivity({ storeId: store.id, actor: 'seller', actorName: store.name, action: 'bank.changed', detail: `${store.name} changed their payout bank to ${p.bankName} ${p.accountNumber} (${p.accountName}).` });
+  }
   done();
   revalidatePath(`/s/${store.slug}`, 'layout');
   return { ok: 'Store settings saved.' };

@@ -32,7 +32,7 @@ async function storeOf(fd: FormData) {
 
 const safeNext = (v: FormDataEntryValue | null, base: string) => {
   const s = String(v ?? '');
-  return s.startsWith(base + '/') && !s.startsWith('//') ? s : null;
+  return s.startsWith(base + '/') && /^\/(?![\/\\])[^\\\s]*$/.test(s) ? s : null;
 };
 
 function referralCode() {
@@ -76,7 +76,7 @@ export async function customerLogin(_: FormState, fd: FormData): Promise<FormSta
   const email = String(fd.get('email') ?? '').trim().toLowerCase();
   const c = await prisma.customer.findUnique({ where: { storeId_email: { storeId: s.store.id, email } } });
   if (c?.lockedUntil && c.lockedUntil > new Date()) return { error: 'Too many wrong passwords. Try again in 15 minutes.' };
-  const ok = c ? await bcrypt.compare(String(fd.get('password') ?? ''), c.passwordHash) : false;
+  const ok = c && !c.resellerId && c.passwordHash.startsWith('$2') ? await bcrypt.compare(String(fd.get('password') ?? ''), c.passwordHash) : false;
   if (!c || !ok) {
     if (c) {
       const failed = c.failedLogins + 1;
@@ -217,6 +217,9 @@ export async function reportStore(_: FormState, fd: FormData): Promise<FormState
   const reason = String(fd.get('reason') ?? '').trim().slice(0, 60);
   if (!reason) return { error: 'Choose a reason.' };
   const details = String(fd.get('details') ?? '').trim().slice(0, 1000);
+  // Only customers who actually bought here can report, so nobody can pause a store with fake accounts.
+  const bought = await prisma.order.count({ where: { storeId: s.store.id, customerId: customer.id } });
+  if (!bought) return { error: 'Only customers who have bought from this store can report it. Contact the seller or the site admin instead.' };
   const recent = await prisma.report.count({ where: { storeId: s.store.id, customerId: customer.id, createdAt: { gt: new Date(Date.now() - 7 * 86_400_000) } } });
   if (recent) return { error: 'You already reported this store this week. The admin is looking into it.' };
   await prisma.report.create({ data: { storeId: s.store.id, customerId: customer.id, reason, details } });

@@ -18,7 +18,7 @@ async function ip() {
 
 const safeNext = (v: FormDataEntryValue | null) => {
   const s = String(v ?? '');
-  return s.startsWith('/') && !s.startsWith('//') ? s : null;
+  return /^\/(?![\/\\])[^\\\s]*$/.test(s) ? s : null;
 };
 
 const signupSchema = z.object({
@@ -60,7 +60,7 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
 
   const user = await prisma.user.findUnique({ where: { email } });
   if (user?.lockedUntil && user.lockedUntil > new Date()) return { error: 'Too many wrong passwords. Try again in 15 minutes.' };
-  const ok = user ? await bcrypt.compare(password, user.passwordHash) : false;
+  const ok = user && user.passwordHash.startsWith('$2') ? await bcrypt.compare(password, user.passwordHash) : false;
   if (!user || !ok) {
     if (user) {
       const failed = user.failedLogins + 1;

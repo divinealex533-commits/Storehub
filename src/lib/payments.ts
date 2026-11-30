@@ -109,9 +109,9 @@ async function verifyWithGateway(p: Payment): Promise<{ ok: boolean; providerRef
         headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
         cache: 'no-store',
       });
-      const body = (await res.json().catch(() => ({}))) as { data?: { status?: string; amount?: number; currency?: string; id?: number } };
+      const body = (await res.json().catch(() => ({}))) as { data?: { status?: string; amount?: number; currency?: string; id?: number; reference?: string } };
       const d = body.data;
-      return { ok: d?.status === 'success' && (d.amount ?? 0) >= p.amount && d.currency === 'NGN', providerRef: d?.id ? String(d.id) : undefined };
+      return { ok: d?.status === 'success' && d.reference === p.reference && (d.amount ?? 0) >= p.amount && d.currency === 'NGN', providerRef: d?.id ? String(d.id) : undefined };
     }
     const res = await fetch(`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(p.reference)}`, {
       headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}` },

@@ -17,7 +17,8 @@ export async function GET(req: NextRequest) {
     await prisma.payment.updateMany({ where: { id: payment.id, status: 'PENDING' }, data: { status: 'FAILED' } });
     result = 'failed';
   }
-  const back = payment.returnTo.startsWith('/') ? payment.returnTo : '/';
+  // Only ever send people back to a page on this site
+  const back = /^\/(?![\/\\])[^\\\s]*$/.test(payment.returnTo) ? payment.returnTo : '/';
   const url = new URL(back, req.url);
   url.searchParams.set('payment', result);
   return NextResponse.redirect(url);
