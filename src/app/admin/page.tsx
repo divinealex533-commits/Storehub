@@ -12,6 +12,7 @@ export default async function AdminOverview() {
   const monthAgo = new Date(Date.now() - 30 * 86_400_000);
   const soon = new Date(Date.now() + 5 * 86_400_000);
   const live = { activeUntil: { gt: now }, suspended: false };
+  const commission = await prisma.store.aggregate({ _sum: { commissionOwed: true, commissionPaid: true } });
   const [sellers, liveStores, byPlan, pendingSubs, subRevenue30, subRevenueAll, gmv30, ordersToday, customers, domainReqs, expiring, recentSubs] = await Promise.all([
     prisma.store.count(),
     prisma.store.count({ where: live }),
@@ -37,10 +38,11 @@ export default async function AdminOverview() {
           {domainReqs > 0 && <Link href="/admin/domains" className="btn btn-ghost">{domainReqs} domain request{domainReqs === 1 ? '' : 's'}</Link>}
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard label="Subscription income (30 days)" value={naira(subRevenue30._sum.amount ?? 0)} hint={`${naira(subRevenueAll._sum.amount ?? 0)} all time`} tone="success" />
         <StatCard label="Active stores" value={liveStores} hint={`${sellers} sellers signed up`} />
         <StatCard label="Store sales (30 days)" value={naira(gmv30._sum.amount ?? 0)} hint={`${gmv30._count} items · ${ordersToday} today`} />
+        <StatCard label="Commission collected" value={naira(commission._sum.commissionPaid ?? 0)} hint={<Link href="/admin/commissions" className="text-warn">{naira(Math.max(0, commission._sum.commissionOwed ?? 0))} still owed</Link>} tone="success" />
         <StatCard label="Store customers" value={customers.toLocaleString()} />
       </div>
       <div className="grid gap-4 sm:grid-cols-3">

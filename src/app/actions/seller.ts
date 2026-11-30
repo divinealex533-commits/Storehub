@@ -60,6 +60,34 @@ export async function submitSubscription(_: FormState, fd: FormData): Promise<Fo
   return { ok: 'Payment sent for approval. Your store opens as soon as the admin confirms it.' };
 }
 
+// ── Commission (the site's cut of each sale) ─────────
+
+export async function submitCommissionPayment(_: FormState, fd: FormData): Promise<FormState> {
+  const { store } = await requireSeller();
+  const amount = kobo(Number(fd.get('amount')));
+  if (!Number.isFinite(amount) || amount < 100) return { error: 'Enter the amount you sent.' };
+  const senderName = String(fd.get('senderName') ?? '').trim().slice(0, 80);
+  if (senderName.length < 2) return { error: 'Enter the name on the account you paid from.' };
+  const img = await readImage(fd.get('proof'), 5 * 1024 * 1024);
+  if ('error' in img) return { error: img.error };
+  if (!img.image) return { error: 'Upload a screenshot of your transfer receipt.' };
+  if (await prisma.commissionPayment.count({ where: { storeId: store.id, status: 'PENDING' } })) {
+    return { error: 'You already have a commission payment waiting for approval.' };
+  }
+  await prisma.commissionPayment.create({
+    data: {
+      storeId: store.id,
+      amount,
+      bankAccountId: String(fd.get('bankAccountId') ?? '') || null,
+      senderName,
+      proof: img.image.data,
+      proofType: img.image.type,
+    },
+  });
+  done();
+  return { ok: 'Payment sent for approval. Your balance updates once the admin confirms it.' };
+}
+
 // ── Store settings ───────────────────────────────────
 
 const settingsSchema = z.object({

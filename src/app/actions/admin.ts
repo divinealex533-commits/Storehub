@@ -40,6 +40,28 @@ export async function reviewSubscription(_: FormState, fd: FormData): Promise<Fo
   return { ok: `Approved. ${sub.store.name} is on ${PLANS[sub.plan].name} until ${end.toDateString()}.` };
 }
 
+/** Seller paid their commission: approving reduces what they owe. */
+export async function reviewCommissionPayment(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(fd.get('id'));
+  const p = await prisma.commissionPayment.findUnique({ where: { id }, include: { store: { select: { name: true } } } });
+  if (!p) return { error: 'Payment not found.' };
+  if (p.status !== 'PENDING') return { error: 'This payment was already handled.' };
+  if (fd.get('decision') === 'reject') {
+    await prisma.commissionPayment.update({ where: { id }, data: { status: 'REJECTED', reviewNote: String(fd.get('note') ?? '').slice(0, 300), reviewedAt: new Date() } });
+    done();
+    return { ok: 'Payment rejected.' };
+  }
+  const amount = Math.round(Number(fd.get('amount')) * 100);
+  if (!Number.isFinite(amount) || amount <= 0) return { error: 'Enter the amount you received.' };
+  await prisma.$transaction([
+    prisma.commissionPayment.update({ where: { id }, data: { status: 'APPROVED', approvedAmount: amount, reviewedAt: new Date() } }),
+    prisma.store.update({ where: { id: p.storeId }, data: { commissionOwed: { decrement: amount }, commissionPaid: { increment: amount } } }),
+  ]);
+  done();
+  return { ok: `Recorded ${p.store.name}'s commission payment.` };
+}
+
 /** Manually set a store's plan and add (or remove) days, e.g. for a cash payment or a gift. */
 export async function adjustStore(_: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
@@ -186,6 +208,10 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
       STANDARD: price('priceSTANDARD', current.prices.STANDARD),
       PRO: price('pricePRO', current.prices.PRO),
     },
+    commissionPercent: (() => {
+      const n = Number(fd.get('commissionPercent'));
+      return Number.isFinite(n) && n >= 0 && n <= 50 ? n : current.commissionPercent;
+    })(),
   };
   await prisma.setting.upsert({ where: { key: 'site' }, create: { key: 'site', value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
   revalidateTag('settings');

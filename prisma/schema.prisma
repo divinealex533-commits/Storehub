@@ -119,6 +119,10 @@ model Store {
   announcement  String        @default("")
   logoAt        DateTime?
   logo          StoreLogo?
+  /// Site commission on this store's sales (kobo): owed = not yet paid to the admin
+  commissionOwed Int          @default(0)
+  commissionPaid Int          @default(0)
+  commissionPayments CommissionPayment[]
   listings      Listing[]
   credentials   Credential[]
   customers     Customer[]
@@ -150,7 +154,29 @@ model BankAccount {
   accountNumber String
   active        Boolean        @default(true)
   subscriptions Subscription[]
+  commissionPayments CommissionPayment[]
   createdAt     DateTime       @default(now())
+}
+
+/// A seller paying the site's commission on their sales (bank transfer + receipt). Approving reduces what they owe.
+model CommissionPayment {
+  id            String       @id @default(cuid())
+  storeId       String
+  store         Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  amount        Int
+  approvedAmount Int?
+  bankAccountId String?
+  bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
+  senderName    String
+  proof         Bytes
+  proofType     String
+  status        ReviewStatus @default(PENDING)
+  reviewNote    String       @default("")
+  reviewedAt    DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@index([status, createdAt])
+  @@index([storeId, createdAt])
 }
 
 /// A seller's plan payment (bank transfer + receipt). Approving it opens/extends the store.
@@ -298,6 +324,8 @@ model Order {
   credentialId String     @unique
   credential   Credential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
   amount       Int
+  /// The site's commission on this item (kobo), owed by the seller
+  commission   Int        @default(0)
   checkoutId   String?
   checkout     Checkout?  @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
   /// "web" or "api" (Pro reseller API)

@@ -27,7 +27,7 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
       <section className="card p-6">
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Date</th><th>Store</th><th>Product</th><th>Customer</th><th>Price</th></tr></thead>
+            <thead><tr><th>Date</th><th>Store</th><th>Product</th><th>Customer</th><th>Price</th><th>Your commission</th></tr></thead>
             <tbody>
               {orders.map((o) => (
                 <tr key={o.id}>
@@ -35,7 +35,8 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
                   <td className="text-soft">{o.store.name}</td>
                   <td className="text-white">{o.listing.title}{o.source === 'api' && <span className="badge ml-2 bg-line text-soft">API</span>}</td>
                   <td><div className="text-soft">{o.customer.name}</div><div className="text-xs text-muted">{o.customer.email}</div></td>
-                  <td className="font-semibold text-success">{naira(o.amount)}</td>
+                  <td className="font-semibold text-soft">{naira(o.amount)}</td>
+                  <td className="font-semibold text-success">{naira(o.commission)}</td>
                 </tr>
               ))}
             </tbody>

@@ -95,7 +95,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         {orders.length ? (
           <div className="table-wrap">
             <table className="data-table">
-              <thead><tr><th>Date</th><th>Product</th><th>Customer</th><th>Login sold</th><th>Price</th></tr></thead>
+              <thead><tr><th>Date</th><th>Product</th><th>Customer</th><th>Login sold</th><th>Price</th><th>Site commission</th></tr></thead>
               <tbody>
                 {orders.map((o) => (
                   <tr key={o.id}>
@@ -104,6 +104,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     <td><div className="text-soft">{o.customer.name}</div><div className="text-xs text-muted">{o.customer.email}</div></td>
                     <td className="break-all font-mono text-soft">{o.credential.login}</td>
                     <td className="font-semibold text-success">{naira(o.amount)}</td>
+                    <td className="text-muted">{naira(o.commission)}</td>
                   </tr>
                 ))}
               </tbody>

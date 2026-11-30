@@ -37,6 +37,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
           ? `You're on ${PLANS[store.plan].name} until ${formatDate(store.activeUntil!)} (${daysLeft(store.activeUntil)} days left). Paying again adds the new time on top.`
           : 'Pick a plan, pay by bank transfer, then upload your receipt. Your store opens once the admin confirms the payment.'}
       </PageTitle>
+      <p className="text-sm text-muted">On every plan, {s.name} takes {s.commissionPercent}% of each item your customers buy (paid from Dashboard → Commission).</p>
       {welcome && <p className="alert-ok">Your seller account is ready. Choose a plan to open your store.</p>}
 
       <div className="grid gap-5 lg:grid-cols-3">

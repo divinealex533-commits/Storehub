@@ -13,6 +13,8 @@ export type SiteSettings = {
   announcement: string;
   /** Plan prices in naira */
   prices: Record<Plan, number>;
+  /** The site's cut of every item sold in a seller's store (percent) */
+  commissionPercent: number;
 };
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   supportEmail: '',
   announcement: '',
   prices: { STARTER: PLANS.STARTER.defaultPrice, STANDARD: PLANS.STANDARD.defaultPrice, PRO: PLANS.PRO.defaultPrice },
+  commissionPercent: 10,
 };
 
 /** Cached; saving in Admin → Settings refreshes it immediately (tag "settings"). */

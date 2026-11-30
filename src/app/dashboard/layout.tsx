@@ -19,6 +19,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const items: NavItem[] = [
     { href: '/dashboard', label: 'Overview', icon: '🏠', exact: true },
     { href: '/dashboard/subscribe', label: 'My plan', icon: '💳' },
+    { href: '/dashboard/commission', label: 'Commission', icon: '🧮', badge: store.commissionOwed > 0 ? 1 : 0 },
     { href: '/dashboard/listings', label: 'Listing pool', icon: '🏷️', locked: !f.live },
     { href: '/dashboard/logs', label: 'Logs pool', icon: '🔑', locked: !f.live },
     { href: '/dashboard/orders', label: 'Orders', icon: '🧾', locked: !f.live, badge: checkouts },

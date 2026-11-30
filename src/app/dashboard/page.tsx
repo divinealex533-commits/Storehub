@@ -60,6 +60,13 @@ export default async function SellerOverview() {
         </div>
       )}
 
+      {store.commissionOwed > 0 && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
+          <p className="text-soft">You owe <b className="text-warn">{naira(store.commissionOwed)}</b> in site commission on your sales.</p>
+          <Link href="/dashboard/commission" className="btn btn-primary btn-sm">Pay commission</Link>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Plan" value={f.live && store.plan ? PLANS[store.plan].name : 'Inactive'} hint={store.activeUntil ? `${f.live ? 'Ends' : 'Ended'} ${formatDate(store.activeUntil)}` : 'No plan yet'} tone={f.live ? 'success' : 'warn'} />
         <StatCard label="Sales (30 days)" value={naira(sales30._sum.amount ?? 0)} hint={`${sales30._count} items · ${naira(salesAll._sum.amount ?? 0)} all time`} />

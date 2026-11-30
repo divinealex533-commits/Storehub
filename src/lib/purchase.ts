@@ -1,6 +1,13 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { features, type StoreState } from './plans';
+import { getSettings } from './settings';
+
+/** The site's cut of one item (kobo), e.g. 10% of its price. */
+async function commissionOn(unitPrice: number) {
+  const { commissionPercent } = await getSettings();
+  return Math.round((unitPrice * Math.max(0, Math.min(100, commissionPercent))) / 100);
+}
 
 type Tx = Prisma.TransactionClient;
 
@@ -76,14 +83,16 @@ export async function buyWithWallet(opts: {
   }
   const unit = discounted(listing.price, percent);
   const total = unit * quantity;
+  const commission = await commissionOn(unit);
 
   return prisma.$transaction(async (tx) => {
     const paid = await tx.customer.updateMany({ where: { id: customerId, storeId: store.id, balance: { gte: total } }, data: { balance: { decrement: total } } });
     if (!paid.count) throw new BuyError('Your wallet balance is too low. Top up first.');
     const ids = await takeCredentials(tx, listing.id, quantity, 'SOLD', null);
     await tx.order.createMany({
-      data: ids.map((credentialId) => ({ storeId: store.id, customerId, listingId: listing.id, credentialId, amount: unit, source: opts.source ?? 'web' })),
+      data: ids.map((credentialId) => ({ storeId: store.id, customerId, listingId: listing.id, credentialId, amount: unit, commission, source: opts.source ?? 'web' })),
     });
+    if (commission) await tx.store.update({ where: { id: store.id }, data: { commissionOwed: { increment: commission * ids.length } } });
     await tx.walletTx.create({
       data: {
         storeId: store.id,
@@ -133,6 +142,8 @@ export async function startCheckout(opts: { storeId: string; customerId: string;
 
 /** Seller confirms a checkout payment: the reserved logins are sold to the customer. */
 export async function approveCheckout(checkoutId: string, storeId: string) {
+  const pre = await prisma.checkout.findFirst({ where: { id: checkoutId, storeId }, select: { unitPrice: true } });
+  const commission = pre ? await commissionOn(pre.unitPrice) : 0;
   return prisma.$transaction(async (tx) => {
     const c = await tx.checkout.findFirst({ where: { id: checkoutId, storeId }, include: { credentials: { select: { id: true } } } });
     if (!c) throw new BuyError('Checkout not found.');
@@ -145,8 +156,9 @@ export async function approveCheckout(checkoutId: string, storeId: string) {
     }
     await tx.credential.updateMany({ where: { id: { in: ids } }, data: { status: 'SOLD' } });
     await tx.order.createMany({
-      data: ids.map((credentialId) => ({ storeId, customerId: c.customerId, listingId: c.listingId, credentialId, amount: c.unitPrice, checkoutId: c.id })),
+      data: ids.map((credentialId) => ({ storeId, customerId: c.customerId, listingId: c.listingId, credentialId, amount: c.unitPrice, commission, checkoutId: c.id })),
     });
+    if (commission) await tx.store.update({ where: { id: storeId }, data: { commissionOwed: { increment: commission * ids.length } } });
     await tx.checkout.update({ where: { id: c.id }, data: { status: 'COMPLETED', reviewedAt: new Date() } });
   });
 }

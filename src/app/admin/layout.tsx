@@ -9,14 +9,16 @@ export const metadata = { title: { default: 'Admin', template: '%s · Admin' } }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const admin = await requireAdmin();
-  const [s, subs, domains] = await Promise.all([
+  const [s, subs, domains, commissions] = await Promise.all([
     getSettings(),
     prisma.subscription.count({ where: { status: 'PENDING' } }),
     prisma.domainRequest.count({ where: { status: { in: ['REQUESTED', 'PURCHASED'] } } }),
+    prisma.commissionPayment.count({ where: { status: 'PENDING' } }),
   ]);
   const items: NavItem[] = [
     { href: '/admin', label: 'Overview', icon: '🏠', exact: true },
     { href: '/admin/subscriptions', label: 'Subscriptions', icon: '💳', badge: subs },
+    { href: '/admin/commissions', label: 'Commissions', icon: '🧮', badge: commissions },
     { href: '/admin/sellers', label: 'Sellers & stores', icon: '🏪' },
     { href: '/admin/domains', label: 'Domains', icon: '🌐', badge: domains },
     { href: '/admin/products', label: 'Products & logs', icon: '🔑' },

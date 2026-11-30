@@ -11,6 +11,10 @@ appear on the main marketplace, and chat with other sellers. You (the admin) ove
 | **3 Months** | ₦40,000 / 90 days | Everything above + full storefront (hero, search, categories), customer wallets (top up once, buy instantly), referral system, wallet adjustments |
 | **Yearly** | ₦120,000 / 365 days | Everything above + custom theme (logo, brand colour, banner, announcement), coupons, sales analytics, reseller API, best-sellers row, featured first on the marketplace, PRO badge |
 
+**Commission:** on every plan you earn **10%** of each item a seller's customers buy. It is added to the seller's
+*Commission* balance automatically; they pay it by transfer + receipt and you approve it in **Admin → Commissions**
+(which also lists who owes what, with a WhatsApp reminder button). The % is editable in Settings.
+
 Prices can be changed in **Admin → Settings**. When a plan ends the store closes automatically
 (products disappear from the marketplace) until the seller renews; renewing adds time on top.
 

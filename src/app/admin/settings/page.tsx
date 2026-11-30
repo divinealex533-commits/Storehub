@@ -29,6 +29,8 @@ export default async function SettingsPage() {
             {input('supportEmail', 'Support email', s.supportEmail, { type: 'email' })}
             {input('announcement', 'Announcement bar on the main site (optional)', s.announcement, { maxLength: 200 })}
           </div>
+          <h2 className="pt-2 font-semibold text-white">Your commission</h2>
+          <div className="max-w-xs">{input('commissionPercent', '% of every item sold in sellers’ stores', String(s.commissionPercent), { type: 'number', min: 0, max: 50, step: 'any', required: true })}</div>
           <h2 className="pt-2 font-semibold text-white">Plan prices (₦)</h2>
           <div className="grid gap-4 sm:grid-cols-3">
             {PLAN_ORDER.map((p) => input(`price${p}`, `${PLANS[p].name} (${PLANS[p].period})`, String(s.prices[p]), { type: 'number', min: 1, required: true }))}

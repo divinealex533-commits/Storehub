@@ -78,7 +78,8 @@ export default async function Home() {
                     </li>
                   ))}
                 </ul>
-                <Link href="/signup" className={`btn mt-6 ${best ? 'btn-primary' : 'btn-ghost'}`}>Get {plan.name}</Link>
+                <p className="mt-4 text-xs text-muted">+ {s.commissionPercent}% commission on each item you sell</p>
+                <Link href="/signup" className={`btn mt-4 ${best ? 'btn-primary' : 'btn-ghost'}`}>Get {plan.name}</Link>
               </div>
             );
           })}
