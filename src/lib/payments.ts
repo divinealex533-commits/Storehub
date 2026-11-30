@@ -43,6 +43,7 @@ export async function startPayment(opts: {
   returnTo: string;
   storeId?: string;
   customerId?: string;
+  userId?: string;
   checkoutId?: string;
   plan?: Plan;
   description: string;
@@ -60,6 +61,7 @@ export async function startPayment(opts: {
       returnTo: opts.returnTo,
       storeId: opts.storeId ?? null,
       customerId: opts.customerId ?? null,
+      userId: opts.userId ?? null,
       checkoutId: opts.checkoutId ?? null,
       plan: opts.plan ?? null,
     },
@@ -171,6 +173,10 @@ async function deliver(p: Payment) {
       data: { storeId: p.storeId, plan: p.plan, amount: p.amount, days: PLANS[p.plan].days, method: 'online', senderName: via, status: 'APPROVED', reviewedAt: new Date(), periodStart: start, periodEnd: end },
     });
     await logActivity({ storeId: p.storeId, actor: 'seller', action: 'subscription.paid', detail: `Paid the ${PLANS[p.plan].name} plan via ${via} (active until ${end.toDateString()}).` });
+  } else if (p.purpose === 'RESELLER_TOPUP' && p.userId) {
+    const u = await prisma.user.update({ where: { id: p.userId }, data: { balance: { increment: p.amount } } });
+    await prisma.resellerTx.create({ data: { userId: p.userId, type: 'topup', amount: p.amount, description: `Wallet top-up via ${via}` } });
+    await logActivity({ actor: 'customer', actorName: u.name, action: 'reseller.topup', detail: `Reseller ${u.name} topped up ₦${(p.amount / 100).toLocaleString()} via ${via}.` });
   } else if (p.purpose === 'REPORT_FEE' && p.storeId) {
     await settleReportFee(p.storeId, `paid via ${via}`);
   }

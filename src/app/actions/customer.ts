@@ -53,6 +53,7 @@ export async function customerSignup(_: FormState, fd: FormData): Promise<FormSt
   const parsed = signupSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]!.message };
   const { name, email, password } = parsed.data;
+  if (email.endsWith('.invalid')) return { error: 'Enter a valid email.' };
   if (await prisma.customer.findUnique({ where: { storeId_email: { storeId: s.store.id, email } }, select: { id: true } })) {
     return { error: 'You already have an account here. Log in instead.' };
   }

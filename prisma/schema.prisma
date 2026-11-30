@@ -10,8 +10,11 @@ datasource db {
 /// All money is stored in kobo (₦1 = 100 kobo) to avoid rounding errors.
 
 enum Role {
+  /// A seller
   USER
   ADMIN
+  /// Uses the marketplace API from their own website
+  RESELLER
 }
 
 /// The three seller plans. Prices are set in Admin → Settings (defaults ₦15,000 / ₦40,000 / ₦120,000).
@@ -82,6 +85,11 @@ model User {
   lockedUntil    DateTime?
   store          Store?
   messages       ChatMessage[]
+  /// Resellers: API wallet (kobo)
+  balance        Int           @default(0)
+  apiKeys        ApiKey[]
+  resellerTxs    ResellerTx[]
+  payments       Payment[]
   createdAt      DateTime      @default(now())
 
   @@index([createdAt])
@@ -297,6 +305,8 @@ model Customer {
   sessionVersion Int           @default(0)
   failedLogins   Int           @default(0)
   lockedUntil    DateTime?
+  /// Set when this "customer" is a marketplace API reseller buying from this store (they never log in here)
+  resellerId     String?
   orders         Order[]
   checkouts      Checkout[]
   walletTxs      WalletTx[]
@@ -307,6 +317,7 @@ model Customer {
   createdAt      DateTime      @default(now())
 
   @@unique([storeId, email])
+  @@unique([storeId, resellerId])
   @@index([storeId, createdAt])
 }
 
@@ -486,6 +497,8 @@ enum PaymentPurpose {
   SUBSCRIPTION
   /// A seller paying the report fee
   REPORT_FEE
+  /// A reseller topping up their API wallet
+  RESELLER_TOPUP
 }
 
 enum PaymentStatus {
@@ -507,6 +520,9 @@ model Payment {
   store       Store?          @relation(fields: [storeId], references: [id], onDelete: Cascade)
   customerId  String?
   customer    Customer?       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// For RESELLER_TOPUP payments
+  userId      String?
+  user        User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
   checkoutId  String?
   checkout    Checkout?       @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
   /// For SUBSCRIPTION payments
@@ -561,4 +577,38 @@ model Report {
 
   @@index([storeId, createdAt])
   @@index([createdAt])
+}
+
+/// Marketplace API key for a reseller. Only a SHA-256 hash is stored. Works once the admin approves it.
+model ApiKey {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  /// What the reseller will use it for (shown to the admin)
+  purpose    String    @default("")
+  prefix     String
+  keyHash    String    @unique
+  approved   Boolean   @default(false)
+  rejectedAt DateTime?
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([approved, createdAt])
+}
+
+/// Reseller wallet history
+model ResellerTx {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "topup", "purchase", "refund", "adjustment"
+  type        String
+  amount      Int
+  description String
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

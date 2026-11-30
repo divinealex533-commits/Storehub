@@ -75,5 +75,25 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   if (user.failedLogins || user.lockedUntil) await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
 
   await createSession(user, fd.get('remember') === 'on');
-  redirect(safeNext(fd.get('next')) ?? (user.role === 'ADMIN' ? '/admin' : '/dashboard'));
+  redirect(safeNext(fd.get('next')) ?? (user.role === 'ADMIN' ? '/admin' : user.role === 'RESELLER' ? '/reseller' : '/dashboard'));
+}
+
+const resellerSchema = z.object({
+  name: z.string().trim().min(2, 'Enter your name or business name.').max(60),
+  email: z.string().trim().toLowerCase().email('Enter a valid email.'),
+  phone: z.string().trim().min(7, 'Enter your WhatsApp number.').max(20),
+  password: z.string().min(8, 'Password must be at least 8 characters.').max(100),
+});
+
+/** Sign up for the marketplace API (reseller account). */
+export async function resellerSignup(_: FormState, fd: FormData): Promise<FormState> {
+  if (!rateLimit(`rsignup:${await ip()}`, 5, 60 * 60 * 1000)) return { error: 'Too many sign-ups from this network. Try again later.' };
+  const parsed = resellerSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0]!.message };
+  const { name, email, phone, password } = parsed.data;
+  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return { error: 'An account with this email already exists. Log in instead.' };
+  const user = await prisma.user.create({ data: { name, email, phone, role: 'RESELLER', passwordHash: await bcrypt.hash(password, 12) } });
+  await logActivity({ actor: 'customer', actorName: name, action: 'reseller.signup', detail: `${name} signed up for the marketplace API.` });
+  await createSession(user, true);
+  redirect('/reseller?welcome=1');
 }

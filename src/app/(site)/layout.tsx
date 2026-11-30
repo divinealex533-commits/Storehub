@@ -17,9 +17,10 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           <nav className="flex items-center gap-1 whitespace-nowrap text-sm sm:gap-2">
             <Link href="/marketplace" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white sm:block">Marketplace</Link>
             <Link href="/#plans" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white md:block">Plans</Link>
-            <Link href="/#faq" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white md:block">FAQ</Link>
+            <Link href="/developers" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white md:block">API</Link>
+            <Link href="/#faq" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white lg:block">FAQ</Link>
             {session ? (
-              <Link href={session.role === 'ADMIN' ? '/admin' : '/dashboard'} className="btn btn-primary btn-sm">Dashboard</Link>
+              <Link href={session.role === 'ADMIN' ? '/admin' : session.role === 'RESELLER' ? '/reseller' : '/dashboard'} className="btn btn-primary btn-sm">Dashboard</Link>
             ) : (
               <>
                 <Link href="/login" className="rounded-lg px-2.5 py-2 font-medium text-soft hover:text-white">Log in</Link>
@@ -34,6 +35,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         <div className="container-x flex flex-wrap items-center justify-between gap-4">
           <span>© {new Date().getFullYear()} {s.name}</span>
           <div className="flex flex-wrap gap-4">
+            <a href="/developers" className="hover:text-white">API for resellers</a>
             {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="hover:text-white">WhatsApp</a>}
             {tg && <a href={tg} target="_blank" rel="noopener noreferrer" className="hover:text-white">Telegram</a>}
             {s.supportEmail && <a href={`mailto:${s.supportEmail}`} className="hover:text-white">{s.supportEmail}</a>}

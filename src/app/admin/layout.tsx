@@ -9,12 +9,13 @@ export const metadata = { title: { default: 'Admin', template: '%s · Admin' } }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const admin = await requireAdmin();
-  const [s, subs, domains, withdrawals, blocked] = await Promise.all([
+  const [s, subs, domains, withdrawals, blocked, keyRequests] = await Promise.all([
     getSettings(),
     prisma.subscription.count({ where: { status: 'PENDING' } }),
     prisma.domainRequest.count({ where: { status: { in: ['REQUESTED', 'PURCHASED'] } } }),
     prisma.withdrawal.count({ where: { status: 'PENDING' } }),
     prisma.store.count({ where: { reportBlocked: true } }),
+    prisma.apiKey.count({ where: { approved: false, rejectedAt: null, revokedAt: null } }),
   ]);
   const items: NavItem[] = [
     { href: '/admin', label: 'Overview', icon: '🏠', exact: true },
@@ -25,6 +26,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: '/admin/domains', label: 'Domains', icon: '🌐', badge: domains },
     { href: '/admin/products', label: 'Products & logs', icon: '🔑' },
     { href: '/admin/orders', label: 'Orders', icon: '🧾' },
+    { href: '/admin/api', label: 'Marketplace API', icon: '🧩', badge: keyRequests },
     { href: '/admin/chat', label: 'Sellers chat', icon: '💬' },
     { href: '/admin/activity', label: 'Activity log', icon: '📜' },
     { href: '/admin/categories', label: 'Categories', icon: '🏷️' },

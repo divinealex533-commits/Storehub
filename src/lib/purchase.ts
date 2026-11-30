@@ -193,3 +193,48 @@ export async function creditTopup(customerId: string, amount: number) {
     }
   });
 }
+
+/** The reseller's record in a store's users pool (made the first time they buy there). */
+async function resellerCustomer(tx: Tx, storeId: string, user: { id: string; name: string }) {
+  const existing = await tx.customer.findUnique({ where: { storeId_resellerId: { storeId, resellerId: user.id } } });
+  if (existing) return existing;
+  const crypto = await import('node:crypto');
+  return tx.customer.create({
+    data: {
+      storeId,
+      resellerId: user.id,
+      name: `${user.name} (API)`,
+      // Not a real address and never used to log in: it only records the reseller's orders in this store.
+      email: `api-${user.id}@reseller.invalid`,
+      passwordHash: `!api-${crypto.randomBytes(16).toString('hex')}`,
+      referralCode: `API${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
+    },
+  });
+}
+
+/**
+ * Marketplace API: a reseller buys from any live store, paid from their API wallet.
+ * The seller is credited as for any sale (minus the site's commission).
+ */
+export async function buyAsReseller(userId: string, listingId: string, quantity: number) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new BuyError('quantity must be between 1 and 100.');
+  const listing = await prisma.listing.findFirst({ where: { id: listingId, active: true, hiddenByAdmin: false }, include: { store: true } });
+  if (!listing || !features(listing.store).live) throw new BuyError('That product is not available.');
+  const unit = listing.price;
+  const total = unit * quantity;
+  const commission = await commissionOn(unit);
+
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, name: true } });
+    const paid = await tx.user.updateMany({ where: { id: userId, role: 'RESELLER', balance: { gte: total } }, data: { balance: { decrement: total } } });
+    if (!paid.count) throw new BuyError('Your API wallet balance is too low. Top up first.');
+    const ids = await takeCredentials(tx, listing.id, quantity, 'SOLD', null);
+    const customer = await resellerCustomer(tx, listing.storeId, user);
+    await tx.order.createMany({
+      data: ids.map((credentialId) => ({ storeId: listing.storeId, customerId: customer.id, listingId: listing.id, credentialId, amount: unit, commission, sellerAmount: unit - commission, source: 'api' })),
+    });
+    await creditSeller(tx, listing.storeId, total, commission * quantity);
+    await tx.resellerTx.create({ data: { userId, type: 'purchase', amount: -total, description: `${quantity} × ${listing.title} (${listing.store.name})` } });
+    return { credentialIds: ids, total, unit, title: listing.title, storeName: listing.store.name, customerId: customer.id };
+  });
+}

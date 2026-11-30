@@ -4,7 +4,7 @@ import { prisma } from './db';
 import { SESSION_COOKIE, signSession, verifySession } from './session';
 
 export async function createSession(
-  user: { id: string; role: 'USER' | 'ADMIN'; name: string; sessionVersion?: number },
+  user: { id: string; role: 'USER' | 'ADMIN' | 'RESELLER'; name: string; sessionVersion?: number },
   remember: boolean,
 ) {
   const days = remember ? 30 : 1;
@@ -48,7 +48,16 @@ export async function requireAdmin() {
 export async function requireSeller() {
   const user = await requireUser();
   if (user.role === 'ADMIN') redirect('/admin');
+  if (user.role === 'RESELLER') redirect('/reseller');
   const store = await prisma.store.findUnique({ where: { ownerId: user.id } });
   if (!store) redirect('/api/auth/logout');
   return { user, store };
+}
+
+/** The logged-in reseller (marketplace API user). */
+export async function requireReseller() {
+  const user = await requireUser();
+  if (user.role === 'ADMIN') redirect('/admin');
+  if (user.role !== 'RESELLER') redirect('/dashboard');
+  return user;
 }

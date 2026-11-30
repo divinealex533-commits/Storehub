@@ -34,7 +34,7 @@ const FEATURES = [
   { icon: '🌐', title: 'Your own domain', text: 'Use our link, or ask for yourstore.com and we buy and connect it for you.' },
   { icon: '👛', title: 'Wallets & referrals', text: 'Customers top up once and buy in one tap, and earn for inviting friends.' },
   { icon: '📈', title: 'Analytics', text: 'Daily sales, best sellers, new customers and top-ups, all in one place.' },
-  { icon: '🧩', title: 'Reseller API', text: 'Let your customers connect their own websites and resell your products.' },
+  { icon: '🧩', title: 'Reseller API', text: 'Resellers buy from your store through our marketplace API, and yearly stores get their own API too.' },
   { icon: '💬', title: 'Sellers chat', text: 'A group for all sellers plus private messages. Share tips, find suppliers.' },
   { icon: '⭐', title: 'Reviews & trust', text: 'Buyers rate what they bought, so good sellers rise to the top.' },
 ];

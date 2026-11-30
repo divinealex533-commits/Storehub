@@ -63,6 +63,35 @@ export async function reviewWithdrawal(_: FormState, fd: FormData): Promise<Form
   return { ok: `Marked as paid: ₦${(w.amount / 100).toLocaleString()} to ${w.store.name}.` };
 }
 
+/** Approve or reject a reseller's API key request. */
+export async function reviewApiKey(fd: FormData) {
+  await requireAdmin();
+  const id = String(fd.get('id'));
+  const approve = fd.get('decision') === 'approve';
+  const k = await prisma.apiKey.update({
+    where: { id },
+    data: approve ? { approved: true, rejectedAt: null } : { approved: false, rejectedAt: new Date() },
+    include: { user: { select: { name: true } } },
+  });
+  await logActivity({ actor: 'admin', action: approve ? 'apikey.approved' : 'apikey.rejected', detail: `${approve ? 'Approved' : 'Rejected'} ${k.user.name}'s API key “${k.name}”.` });
+  done();
+}
+
+/** Add or remove money in a reseller's API wallet (e.g. a refund or a bank transfer you received). */
+export async function adjustResellerBalance(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(fd.get('id'));
+  const amount = Math.round(Number(fd.get('amount')) * 100);
+  if (!Number.isFinite(amount) || amount === 0) return { error: 'Enter an amount (minus to remove).' };
+  const reason = String(fd.get('reason') ?? '').trim().slice(0, 120) || (amount > 0 ? 'Added by the admin' : 'Removed by the admin');
+  const r = await prisma.user.updateMany({ where: { id, role: 'RESELLER', ...(amount < 0 ? { balance: { gte: -amount } } : {}) }, data: { balance: { increment: amount } } });
+  if (!r.count) return { error: 'Not enough balance to remove that much.' };
+  await prisma.resellerTx.create({ data: { userId: id, type: 'adjustment', amount, description: reason } });
+  await logActivity({ actor: 'admin', action: 'reseller.adjusted', detail: `${amount > 0 ? 'Added' : 'Removed'} ₦${Math.abs(amount / 100).toLocaleString()} ${amount > 0 ? 'to' : 'from'} a reseller wallet: ${reason}.` });
+  done();
+  return { ok: 'Wallet updated.' };
+}
+
 /** Dismiss a report that isn't fair (it stops counting towards the fee). */
 export async function dismissReport(fd: FormData) {
   await requireAdmin();

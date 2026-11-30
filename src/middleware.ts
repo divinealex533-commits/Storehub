@@ -27,9 +27,9 @@ export async function middleware(req: NextRequest) {
   }
 
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
-  const home = session?.role === 'ADMIN' ? '/admin' : '/dashboard';
+  const home = session?.role === 'ADMIN' ? '/admin' : session?.role === 'RESELLER' ? '/reseller' : '/dashboard';
 
-  if ((pathname.startsWith('/dashboard') || pathname.startsWith('/admin')) && !session) {
+  if ((pathname.startsWith('/dashboard') || pathname.startsWith('/admin') || pathname.startsWith('/reseller')) && !session) {
     const url = new URL('/login', req.url);
     url.searchParams.set('next', pathname);
     return NextResponse.redirect(url);
@@ -37,8 +37,11 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith('/admin') && session?.role !== 'ADMIN') {
     return NextResponse.redirect(new URL('/dashboard', req.url));
   }
-  if (pathname.startsWith('/dashboard') && session?.role === 'ADMIN') {
-    return NextResponse.redirect(new URL('/admin', req.url));
+  if (pathname.startsWith('/dashboard') && session && session.role !== 'USER') {
+    return NextResponse.redirect(new URL(home, req.url));
+  }
+  if (pathname.startsWith('/reseller') && session && session.role !== 'RESELLER') {
+    return NextResponse.redirect(new URL(home, req.url));
   }
   if ((pathname === '/login' || pathname === '/signup') && session) {
     return NextResponse.redirect(new URL(home, req.url));
