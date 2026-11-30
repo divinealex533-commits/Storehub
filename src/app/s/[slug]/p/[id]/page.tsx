@@ -132,7 +132,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               )}
               <PayMethods
                 providers={providers}
-                extra={f.wallet && customer ? { key: 'WALLET', hint: `balance ${naira(customer.balance)}` } : undefined}
+                extra={customer && (f.wallet || customer.balance > 0) ? { key: 'WALLET', hint: `balance ${naira(customer.balance)}` } : undefined}
               />
               <p className="text-sm text-muted">
                 {customer ? 'Your logs appear in My account as soon as you pay.' : 'You’ll be asked to log in or sign up first.'}

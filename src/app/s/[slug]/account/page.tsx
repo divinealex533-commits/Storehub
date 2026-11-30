@@ -6,13 +6,14 @@ import { decryptSecret } from '@/lib/crypto';
 import { formatDate, naira, signedNaira, timeAgo } from '@/lib/format';
 import { availableProviders, PROVIDER_NAME } from '@/lib/payments';
 import { loadStore } from '@/lib/storePage';
-import { telegramLink, whatsappLink } from '@/lib/settings';
+import { getSettings, telegramLink, whatsappLink } from '@/lib/settings';
 import { reportStore, revokeApiKey, startTopup } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import ApiKeyForm from '@/components/ApiKeyForm';
 import CopyButton from '@/components/CopyButton';
 import ListingThumb from '@/components/ListingThumb';
 import PayMethods from '@/components/PayMethods';
+import ProblemPanel from '@/components/ProblemPanel';
 import StoreFields from '@/components/StoreFields';
 import SubmitButton from '@/components/SubmitButton';
 import Avatar from '@/components/ui/Avatar';
@@ -50,7 +51,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const tabs = [
     { key: 'overview', label: 'Overview' },
     { key: 'orders', label: 'My orders' },
-    ...(f.wallet ? [{ key: 'wallet', label: 'Wallet' }] : []),
+    ...(f.wallet || customer.balance > 0 ? [{ key: 'wallet', label: 'Wallet' }] : []),
     { key: 'history', label: 'Payments' },
     ...(f.referrals && store.referralPercent > 0 ? [{ key: 'referrals', label: 'Refer & earn' }] : []),
     ...(f.api ? [{ key: 'api', label: 'API' }] : []),
@@ -97,7 +98,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
             </div>
           </div>
           <div className="flex gap-6 text-right">
-            {f.wallet && (
+            {(f.wallet || customer.balance > 0) && (
               <div>
                 <div className="text-xs text-muted">Wallet</div>
                 <div className="text-store font-display text-2xl font-bold text-white">{naira(customer.balance)}</div>
@@ -156,8 +157,8 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
         </>
       )}
 
-      {tab === 'orders' && <OrdersTab customerId={customer.id} base={base} q={q} />}
-      {tab === 'wallet' && f.wallet && <WalletTab customerId={customer.id} balance={customer.balance} storeId={store.id} base={base} />}
+      {tab === 'orders' && <OrdersTab customerId={customer.id} storeId={store.id} base={base} q={q} />}
+      {tab === 'wallet' && (f.wallet || customer.balance > 0) && <WalletTab customerId={customer.id} balance={customer.balance} storeId={store.id} base={base} canTopUp={f.wallet} />}
       {tab === 'history' && <HistoryTab customerId={customer.id} base={base} />}
       {tab === 'referrals' && <ReferralsTab customer={customer} store={store} base={base} />}
 
@@ -206,12 +207,17 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   );
 }
 
-async function OrdersTab({ customerId, base, q }: { customerId: string; base: string; q?: string }) {
+async function OrdersTab({ customerId, storeId, base, q }: { customerId: string; storeId: string; base: string; q?: string }) {
+  const { problemWindowHours } = await getSettings();
   const orders = await prisma.order.findMany({
     where: { customerId, ...(q ? { OR: [{ listing: { title: { contains: q, mode: 'insensitive' } } }, { credential: { login: { contains: q, mode: 'insensitive' } } }] } : {}) },
     orderBy: { createdAt: 'desc' },
     take: 200,
-    include: { listing: { select: { id: true, title: true, platform: true, imageAt: true } }, credential: { select: { login: true, secretEnc: true } } },
+    include: {
+      listing: { select: { id: true, title: true, platform: true, imageAt: true } },
+      credential: { select: { login: true, secretEnc: true } },
+      problem: { include: { replacement: { select: { login: true, secretEnc: true } } } },
+    },
   });
   return (
     <section className="space-y-4">
@@ -232,7 +238,7 @@ async function OrdersTab({ customerId, base, q }: { customerId: string; base: st
                     <div className="truncate font-semibold text-white">{o.listing.title}</div>
                     <div className="text-xs text-muted">{formatDate(o.createdAt)} · {naira(o.amount)}</div>
                   </div>
-                  <span className="badge bg-[#0F3B2C] text-success">Delivered</span>
+                  {o.problem?.status === 'REPLACED' ? <span className="badge bg-[#10294A] text-[#7DB8FF]">Replaced</span> : o.problem?.status === 'REFUNDED' ? <span className="badge bg-line text-soft">Refunded</span> : <span className="badge bg-[#0F3B2C] text-success">Delivered</span>}
                 </header>
                 <div className="space-y-2 p-4">
                   <div className="flex items-center gap-2 rounded-lg bg-ink px-3 py-2">
@@ -242,6 +248,18 @@ async function OrdersTab({ customerId, base, q }: { customerId: string; base: st
                   </div>
                   <SecretField label="Password" value={s.password} />
                   {s.notes && <SecretField label="Details" value={s.notes} />}
+                  <ProblemPanel
+                    mode="store"
+                    orderId={o.id}
+                    storeId={storeId}
+                    base={base}
+                    reportUntil={new Date(o.createdAt.getTime() + problemWindowHours * 3_600_000)}
+                    problem={
+                      o.problem
+                        ? { ...o.problem, replacement: o.problem.replacement ? { login: o.problem.replacement.login, ...secretOf(o.problem.replacement.secretEnc) } : null }
+                        : null
+                    }
+                  />
                   <div className="flex justify-end pt-1">
                     <Link href={`${base}/p/${o.listing.id}#reviews`} className="text-xs font-semibold text-accent-text">★ Rate this product</Link>
                   </div>
@@ -257,7 +275,7 @@ async function OrdersTab({ customerId, base, q }: { customerId: string; base: st
   );
 }
 
-async function WalletTab({ customerId, balance, storeId, base }: { customerId: string; balance: number; storeId: string; base: string }) {
+async function WalletTab({ customerId, balance, storeId, base, canTopUp }: { customerId: string; balance: number; storeId: string; base: string; canTopUp: boolean }) {
   const [txs, providers, inSum, outSum] = await Promise.all([
     prisma.walletTx.findMany({ where: { customerId }, orderBy: { createdAt: 'desc' }, take: 50 }),
     availableProviders(),
@@ -279,6 +297,7 @@ async function WalletTab({ customerId, balance, storeId, base }: { customerId: s
             </div>
           </div>
         </div>
+        {canTopUp ? (
         <div className="card p-6">
           <h2 className="mb-1 text-lg font-semibold text-white">Top up</h2>
           <p className="mb-4 text-sm text-muted">Paid online and added instantly. Then buy in one tap.</p>
@@ -292,6 +311,9 @@ async function WalletTab({ customerId, balance, storeId, base }: { customerId: s
             <PayMethods providers={providers} />
           </ActionForm>
         </div>
+        ) : (
+          <p className="card p-5 text-sm text-muted">Refunds land here. Choose <b className="text-white">Wallet</b> when you buy to spend them.</p>
+        )}
       </section>
       <section className="card p-6">
         <h2 className="mb-4 text-lg font-semibold text-white">Wallet history</h2>

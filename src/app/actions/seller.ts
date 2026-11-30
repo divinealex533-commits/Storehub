@@ -125,6 +125,9 @@ export async function requestWithdrawal(_: FormState, fd: FormData): Promise<For
   if (!Number.isFinite(amount) || amount < minWithdrawal * 100) return { error: `The smallest withdrawal is ₦${minWithdrawal.toLocaleString()}.` };
   if (!store.bankName || !store.accountNumber || !store.accountName) return { error: 'Add your bank account in Store settings first.' };
   if (await prisma.withdrawal.count({ where: { storeId: store.id, status: 'PENDING' } })) return { error: 'You already have a withdrawal waiting. Please wait for it first.' };
+  if (await prisma.orderProblem.count({ where: { storeId: store.id, status: { in: ['OPEN', 'DECLINED', 'ESCALATED'] } } })) {
+    return { error: 'You have bad log reports waiting. Replace or refund them in Bad log reports first, then withdraw.' };
+  }
   try {
     await prisma.$transaction(async (tx) => {
       const r = await tx.store.updateMany({ where: { id: store.id, balance: { gte: amount } }, data: { balance: { decrement: amount } } });

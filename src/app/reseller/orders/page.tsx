@@ -3,6 +3,8 @@ import { prisma } from '@/lib/db';
 import { requireReseller } from '@/lib/auth';
 import { decryptSecret } from '@/lib/crypto';
 import { formatDate, naira } from '@/lib/format';
+import { getSettings } from '@/lib/settings';
+import ProblemPanel from '@/components/ProblemPanel';
 import CopyButton from '@/components/CopyButton';
 import PageTitle from '@/components/PageTitle';
 
@@ -15,9 +17,21 @@ export default async function ResellerOrders({ searchParams }: { searchParams: P
   const page = Math.max(1, Number((await searchParams).page) || 1);
   const user = await requireReseller();
   const where = { source: 'api', customer: { resellerId: user.id } };
-  const [orders, total] = await Promise.all([
-    prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * PAGE, take: PAGE, include: { listing: { select: { title: true } }, store: { select: { name: true } }, credential: { select: { login: true, secretEnc: true } } } }),
+  const [orders, total, settings] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * PAGE,
+      take: PAGE,
+      include: {
+        listing: { select: { title: true } },
+        store: { select: { name: true } },
+        credential: { select: { login: true, secretEnc: true } },
+        problem: { include: { replacement: { select: { login: true, secretEnc: true } } } },
+      },
+    }),
     prisma.order.count({ where }),
+    getSettings(),
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const secretOf = (enc: string) => {
@@ -33,8 +47,8 @@ export default async function ResellerOrders({ searchParams }: { searchParams: P
       <section className="card p-6">
         {orders.length ? (
           <div className="table-wrap">
-            <table className="data-table min-w-[820px]">
-              <thead><tr><th>Date</th><th>Product</th><th>Store</th><th>Login</th><th>Password</th><th>Price</th></tr></thead>
+            <table className="data-table min-w-[1080px]">
+              <thead><tr><th>Date</th><th>Product</th><th>Store</th><th>Login</th><th>Password</th><th>Price</th><th className="w-[280px]">Problem?</th></tr></thead>
               <tbody>
                 {orders.map((o) => {
                   const s = secretOf(o.credential.secretEnc);
@@ -46,6 +60,14 @@ export default async function ResellerOrders({ searchParams }: { searchParams: P
                       <td className="break-all font-mono text-soft">{o.credential.login}</td>
                       <td><span className="flex items-center gap-1 font-mono text-soft">{s.password}<CopyButton value={s.password} label="Password" /></span>{s.notes && <div className="text-xs text-muted">{s.notes}</div>}</td>
                       <td>{naira(o.amount)}</td>
+                      <td className="align-top">
+                        <ProblemPanel
+                          mode="reseller"
+                          orderId={o.id}
+                          reportUntil={new Date(o.createdAt.getTime() + settings.problemWindowHours * 3_600_000)}
+                          problem={o.problem ? { ...o.problem, replacement: o.problem.replacement ? { login: o.problem.replacement.login, ...secretOf(o.problem.replacement.secretEnc) } : null } : null}
+                        />
+                      </td>
                     </tr>
                   );
                 })}

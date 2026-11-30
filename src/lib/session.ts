@@ -23,12 +23,38 @@ export async function verifySession(token?: string): Promise<Session | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret());
-    if (typeof payload.uid !== 'string') return null;
+    // A half-finished two-step login token is never a session.
+    if (typeof payload.uid !== 'string' || payload.purpose !== undefined) return null;
     return {
       uid: payload.uid,
       role: payload.role === 'ADMIN' ? 'ADMIN' : payload.role === 'RESELLER' ? 'RESELLER' : 'USER',
       name: typeof payload.name === 'string' ? payload.name : '',
       sv: typeof payload.sv === 'number' ? payload.sv : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Between "password OK" and "code OK": a short-lived proof that the password step passed. */
+export const TWO_FACTOR_COOKIE = 'sh_2fa';
+
+export type PendingTwoFactor = { uid: string; sv: number; remember: boolean; next: string | null };
+
+export async function signTwoFactor(p: PendingTwoFactor) {
+  return new SignJWT({ ...p, purpose: '2fa' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('10m').sign(secret());
+}
+
+export async function verifyTwoFactor(token?: string): Promise<PendingTwoFactor | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret());
+    if (payload.purpose !== '2fa' || typeof payload.uid !== 'string') return null;
+    return {
+      uid: payload.uid,
+      sv: typeof payload.sv === 'number' ? payload.sv : 0,
+      remember: payload.remember === true,
+      next: typeof payload.next === 'string' ? payload.next : null,
     };
   } catch {
     return null;

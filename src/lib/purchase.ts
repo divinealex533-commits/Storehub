@@ -37,7 +37,7 @@ export async function releaseExpiredCheckouts(storeId?: string) {
 }
 
 /** Takes `qty` available logins (oldest first), locking them so two buyers never get the same one. */
-async function takeCredentials(tx: Tx, listingId: string, qty: number, status: 'RESERVED' | 'SOLD', checkoutId: string | null) {
+export async function takeCredentials(tx: Tx, listingId: string, qty: number, status: 'RESERVED' | 'SOLD', checkoutId: string | null) {
   const rows = await tx.$queryRaw<{ id: string }[]>`
     UPDATE "Credential" SET status = ${status}::"CredentialStatus", "checkoutId" = ${checkoutId}
     WHERE id IN (
@@ -90,7 +90,8 @@ export async function buyWithWallet(opts: {
   source?: 'web' | 'api';
 }) {
   const { store, customerId, quantity } = opts;
-  if (!features(store).wallet) throw new BuyError('This store does not use wallets.');
+  // Monthly stores have no top-ups, but a buyer can still spend money refunded to their wallet.
+  if (!features(store).live) throw new BuyError('This store is not open right now.');
   await releaseExpiredCheckouts(store.id);
   const { listing, percent, couponId, unit } = await priceFor(store, opts.listingId, quantity, opts.coupon);
   const total = unit * quantity;

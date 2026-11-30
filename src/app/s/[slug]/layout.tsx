@@ -84,6 +84,9 @@ export default async function StoreLayout({ children, params }: { children: Reac
             <div className="flex flex-wrap items-center gap-4">
               {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="hover:text-white">WhatsApp</a>}
               {tg && <a href={tg} target="_blank" rel="noopener noreferrer" className="hover:text-white">Telegram</a>}
+              <a href={`${process.env.SITE_URL ?? ''}/terms`} className="hover:text-white">Terms</a>
+              <a href={`${process.env.SITE_URL ?? ''}/refunds`} className="hover:text-white">Refunds</a>
+              <a href={`${process.env.SITE_URL ?? ''}/privacy`} className="hover:text-white">Privacy</a>
               {!f.theme && <a href={process.env.SITE_URL ?? '/'} className="hover:text-white">Powered by {s.name}</a>}
             </div>
           </div>

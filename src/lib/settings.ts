@@ -26,6 +26,10 @@ export type SiteSettings = {
   paystack: boolean;
   /** Smallest withdrawal a seller can request, in naira */
   minWithdrawal: number;
+  /** How long after buying a customer can report a bad log (hours) */
+  problemWindowHours: number;
+  /** How long a seller has to replace or refund before the buyer can ask the admin (hours) */
+  sellerReplyHours: number;
 };
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -43,6 +47,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   flutterwave: true,
   paystack: true,
   minWithdrawal: 1_000,
+  problemWindowHours: 24,
+  sellerReplyHours: 24,
 };
 
 /** Cached; saving in Admin → Settings refreshes it immediately (tag "settings"). */

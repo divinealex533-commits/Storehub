@@ -74,6 +74,8 @@ export default async function SellerOverview() {
   // Things that need the seller's attention right now, most urgent first.
   const todo: { icon: string; text: string; href: string; cta: string; tone: 'warn' | 'danger' }[] = [];
   if (store.reportBlocked) todo.push({ icon: '🚩', text: `Your store is paused: customers reported it ${s.reportLimit} times. Pay the ${naira(store.reportFeeDue)} fee to reopen it now.`, href: '/dashboard/reports', cta: 'Pay fee', tone: 'danger' });
+  const waitingProblems = await prisma.orderProblem.count({ where: { storeId: store.id, status: { in: ['OPEN', 'DECLINED', 'ESCALATED'] } } });
+  if (waitingProblems) todo.push({ icon: '⚠️', text: `${waitingProblems} buyer${waitingProblems === 1 ? ' says a log doesn’t' : 's say logs don’t'} work. Replace or refund before the deadline.`, href: '/dashboard/problems', cta: 'Answer', tone: 'danger' });
   if (store.suspended) todo.push({ icon: '⛔', text: 'Your store has been suspended by the admin. Please contact support.', href: '/dashboard', cta: 'OK', tone: 'danger' });
   if (!f.live && !store.suspended && !store.reportBlocked) {
     todo.push(

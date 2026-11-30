@@ -42,6 +42,9 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
               </a>
             )}
             <a href="/developers" className="hover:text-white">API for resellers</a>
+            <Link href="/terms" className="hover:text-white">Terms</Link>
+            <Link href="/refunds" className="hover:text-white">Refunds</Link>
+            <Link href="/privacy" className="hover:text-white">Privacy</Link>
             {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="hover:text-white">WhatsApp</a>}
             {tg && <a href={tg} target="_blank" rel="noopener noreferrer" className="hover:text-white">Telegram</a>}
             {s.supportEmail && <a href={`mailto:${s.supportEmail}`} className="hover:text-white">{s.supportEmail}</a>}

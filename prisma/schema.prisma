@@ -83,6 +83,11 @@ model User {
   sessionVersion Int           @default(0)
   failedLogins   Int           @default(0)
   lockedUntil    DateTime?
+  /// Two-step login (authenticator app). Secret is encrypted; enabled only after a code is confirmed.
+  totpSecret     String?
+  totpEnabled    Boolean       @default(false)
+  /// Last 30-second step used, so a code can't be used twice
+  totpLastStep   Int           @default(0)
   store          Store?
   messages       ChatMessage[]
   /// Resellers: API wallet (kobo)
@@ -156,6 +161,7 @@ model Store {
   apiKeys       StoreApiKey[]
   subscriptions Subscription[]
   domainRequests DomainRequest[]
+  problems      OrderProblem[]
   createdAt     DateTime      @default(now())
 
   @@index([activeUntil])
@@ -280,6 +286,8 @@ model Credential {
   checkoutId String?
   checkout   Checkout?        @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
   order      Order?
+  /// Set when this log was given as a replacement for a bad one
+  replacementFor OrderProblem? @relation("ProblemReplacement")
   createdAt  DateTime         @default(now())
 
   @@index([listingId, status])
@@ -312,6 +320,7 @@ model Customer {
   walletTxs      WalletTx[]
   payments       Payment[]
   reports        Report[]
+  problems       OrderProblem[]
   apiKeys        StoreApiKey[]
   reviews        Review[]
   createdAt      DateTime      @default(now())
@@ -339,6 +348,7 @@ model Order {
   checkout     Checkout?  @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
   /// "web" or "api" (Pro reseller API)
   source       String     @default("web")
+  problem      OrderProblem?
   createdAt    DateTime   @default(now())
 
   @@index([storeId, createdAt])
@@ -611,4 +621,46 @@ model ResellerTx {
   createdAt   DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+enum ProblemStatus {
+  /// Waiting for the seller to replace or refund
+  OPEN
+  /// The seller said the log is fine; the buyer can ask the admin to decide
+  DECLINED
+  /// The admin is deciding
+  ESCALATED
+  REPLACED
+  REFUNDED
+  /// Closed with no replacement or refund (buyer said it's solved, or the admin sided with the seller)
+  CLOSED
+}
+
+/// A buyer says a log they bought doesn't work. The seller replaces it or refunds; the admin decides disputes.
+model OrderProblem {
+  id            String        @id @default(cuid())
+  storeId       String
+  store         Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orderId       String        @unique
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customerId    String
+  customer      Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  reason        String
+  details       String        @default("")
+  status        ProblemStatus @default(OPEN)
+  sellerNote    String        @default("")
+  adminNote     String        @default("")
+  /// The seller should answer before this time
+  dueAt         DateTime
+  replacementId String?       @unique
+  replacement   Credential?   @relation("ProblemReplacement", fields: [replacementId], references: [id], onDelete: SetNull)
+  refundAmount  Int           @default(0)
+  /// "seller", "admin" or "buyer"
+  resolvedBy    String        @default("")
+  resolvedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([storeId, status])
+  @@index([status, createdAt])
 }

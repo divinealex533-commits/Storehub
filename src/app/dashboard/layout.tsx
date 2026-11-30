@@ -11,10 +11,11 @@ export const metadata = { title: { default: 'Dashboard', template: '%s · Dashbo
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, store } = await requireSeller();
   const f = features(store);
-  const [s, withdrawals, reports] = await Promise.all([
+  const [s, withdrawals, reports, problems] = await Promise.all([
     getSettings(),
     prisma.withdrawal.count({ where: { storeId: store.id, status: 'PENDING' } }),
     prisma.report.count({ where: { storeId: store.id, dismissed: false, ...(store.reportsClearedAt ? { createdAt: { gt: store.reportsClearedAt } } : {}) } }),
+    prisma.orderProblem.count({ where: { storeId: store.id, status: { in: ['OPEN', 'DECLINED', 'ESCALATED'] } } }),
   ]);
   const items: NavItem[] = [
     { href: '/dashboard', label: 'Overview', icon: '🏠', exact: true },
@@ -22,6 +23,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     { href: '/dashboard/listings', label: 'Listing pool', icon: '🏷️', locked: !f.live },
     { href: '/dashboard/logs', label: 'Logs pool', icon: '🔑', locked: !f.live },
     { href: '/dashboard/orders', label: 'Orders', icon: '🧾', locked: !f.live },
+    { href: '/dashboard/problems', label: 'Bad log reports', icon: '⚠️', badge: problems },
     { href: '/dashboard/earnings', label: 'Earnings & withdrawals', icon: '💰', badge: withdrawals },
     { href: '/dashboard/customers', label: 'Users pool', icon: '👥', locked: !f.live },
     { href: '/dashboard/reviews', label: 'Reviews', icon: '⭐', locked: !f.live },

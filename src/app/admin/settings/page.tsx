@@ -35,6 +35,11 @@ export default async function SettingsPage() {
             {input('commissionPercent', 'Your commission: % of every item sold', String(s.commissionPercent), { type: 'number', min: 0, max: 50, step: 'any', required: true })}
             {input('minWithdrawal', 'Smallest withdrawal a seller can ask for (₦)', String(s.minWithdrawal), { type: 'number', min: 100, required: true })}
           </div>
+          <h2 className="pt-2 font-semibold text-white">Bad log reports</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {input('problemWindowHours', 'Buyers can report a bad log within (hours after buying)', String(s.problemWindowHours), { type: 'number', min: 1, max: 720, required: true })}
+            {input('sellerReplyHours', 'Sellers must replace or refund within (hours)', String(s.sellerReplyHours), { type: 'number', min: 1, max: 168, required: true })}
+          </div>
           <h2 className="pt-2 font-semibold text-white">Online checkout</h2>
           <p className="text-sm text-muted">
             Each also needs its secret key in Vercel → Settings → Environment Variables:{' '}

@@ -9,18 +9,20 @@ export const metadata = { title: { default: 'Admin', template: '%s · Admin' } }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const admin = await requireAdmin();
-  const [s, subs, domains, withdrawals, blocked, keyRequests] = await Promise.all([
+  const [s, subs, domains, withdrawals, blocked, keyRequests, problems] = await Promise.all([
     getSettings(),
     prisma.subscription.count({ where: { status: 'PENDING' } }),
     prisma.domainRequest.count({ where: { status: { in: ['REQUESTED', 'PURCHASED'] } } }),
     prisma.withdrawal.count({ where: { status: 'PENDING' } }),
     prisma.store.count({ where: { reportBlocked: true } }),
     prisma.apiKey.count({ where: { approved: false, rejectedAt: null, revokedAt: null } }),
+    prisma.orderProblem.count({ where: { status: 'ESCALATED' } }),
   ]);
   const items: NavItem[] = [
     { href: '/admin', label: 'Overview', icon: '🏠', exact: true },
     { href: '/admin/subscriptions', label: 'Subscriptions', icon: '💳', badge: subs },
     { href: '/admin/withdrawals', label: 'Withdrawals', icon: '💸', badge: withdrawals },
+    { href: '/admin/problems', label: 'Bad log reports', icon: '⚠️', badge: problems },
     { href: '/admin/reports', label: 'Reports', icon: '🚩', badge: blocked },
     { href: '/admin/sellers', label: 'Sellers & stores', icon: '🏪' },
     { href: '/admin/domains', label: 'Domains', icon: '🌐', badge: domains },
@@ -31,6 +33,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: '/admin/activity', label: 'Activity log', icon: '📜' },
     { href: '/admin/categories', label: 'Categories', icon: '🏷️' },
     { href: '/admin/bank-accounts', label: 'Bank accounts', icon: '🏦' },
+    { href: '/admin/security', label: 'Security', icon: '🔐', badge: admin.totpEnabled ? 0 : 1 },
     { href: '/admin/settings', label: 'Settings', icon: '⚙️' },
   ];
   return (

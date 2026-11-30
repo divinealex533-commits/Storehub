@@ -20,6 +20,8 @@ async function main() {
       role: 'ADMIN',
       banned: false,
       ...(process.env.ADMIN_FORCE_PASSWORD === '1' ? { passwordHash, sessionVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null } : {}),
+      // Lost the phone with your authenticator app? Set ADMIN_RESET_2FA=1 for one deploy to turn two-step login off.
+      ...(process.env.ADMIN_RESET_2FA === '1' ? { totpEnabled: false, totpSecret: null, totpLastStep: 0, sessionVersion: { increment: 1 } } : {}),
     },
     create: { name: 'Admin', email, passwordHash, role: 'ADMIN' },
   });
