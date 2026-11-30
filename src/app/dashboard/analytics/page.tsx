@@ -21,7 +21,7 @@ export default async function AnalyticsPage() {
     prisma.order.findMany({ where: { storeId: store.id, createdAt: { gte: from } }, select: { amount: true, createdAt: true, customerId: true } }),
     prisma.customer.count({ where: { storeId: store.id, createdAt: { gte: from } } }),
     prisma.order.groupBy({ by: ['listingId'], where: { storeId: store.id, createdAt: { gte: from } }, _sum: { amount: true }, _count: true, orderBy: { _sum: { amount: 'desc' } }, take: 5 }),
-    prisma.deposit.aggregate({ where: { storeId: store.id, status: 'APPROVED', reviewedAt: { gte: from } }, _sum: { approvedAmount: true } }),
+    prisma.payment.aggregate({ where: { storeId: store.id, purpose: 'TOPUP', status: 'SUCCESS', paidAt: { gte: from } }, _sum: { amount: true } }),
     prisma.order.aggregate({ where: { storeId: store.id }, _sum: { amount: true } }),
   ]);
   const titles = await prisma.listing.findMany({ where: { id: { in: top.map((t) => t.listingId) } }, select: { id: true, title: true } });
@@ -40,7 +40,7 @@ export default async function AnalyticsPage() {
         <StatCard label={`Sales (${DAYS} days)`} value={naira(revenue)} hint={`${orders.length} items · ${naira(allTime._sum.amount ?? 0)} all time`} />
         <StatCard label="Buyers" value={buyers} hint={orders.length ? `Avg ${naira(Math.round(revenue / Math.max(1, buyers)))} each` : undefined} />
         <StatCard label="New customers" value={newCustomers} />
-        <StatCard label="Wallet top-ups" value={naira(deposits._sum.approvedAmount ?? 0)} />
+        <StatCard label="Wallet top-ups" value={naira(deposits._sum.amount ?? 0)} />
       </div>
       <section className="card p-6">
         <h2 className="mb-6 text-lg font-semibold text-white">Daily sales</h2>

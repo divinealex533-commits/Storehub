@@ -4,7 +4,10 @@ import { requireSeller } from '@/lib/auth';
 import { formatDate, naira } from '@/lib/format';
 import { daysLeft, features, PLAN_ORDER, PLANS } from '@/lib/plans';
 import { getSettings, whatsappLink } from '@/lib/settings';
-import { submitSubscription } from '@/app/actions/seller';
+import { paySubscriptionOnline, submitSubscription } from '@/app/actions/seller';
+import { availableProviders } from '@/lib/payments';
+import Help from '@/components/Help';
+import PayMethods from '@/components/PayMethods';
 import ActionForm from '@/components/ActionForm';
 import CopyButton from '@/components/CopyButton';
 import PageTitle from '@/components/PageTitle';
@@ -18,14 +21,15 @@ const statusBadge = {
   REJECTED: 'bg-[#3A1520] text-danger',
 } as const;
 
-export default async function SubscribePage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
-  const { welcome } = await searchParams;
+export default async function SubscribePage({ searchParams }: { searchParams: Promise<{ welcome?: string; payment?: string }> }) {
+  const { welcome, payment } = await searchParams;
   const { store } = await requireSeller();
   const f = features(store);
-  const [s, banks, history] = await Promise.all([
+  const [s, banks, history, providers] = await Promise.all([
     getSettings(),
     prisma.bankAccount.findMany({ where: { active: true }, orderBy: { createdAt: 'asc' } }),
-    prisma.subscription.findMany({ where: { storeId: store.id }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, plan: true, amount: true, status: true, reviewNote: true, periodEnd: true, createdAt: true } }),
+    prisma.subscription.findMany({ where: { storeId: store.id }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, plan: true, amount: true, status: true, method: true, reviewNote: true, periodEnd: true, createdAt: true } }),
+    availableProviders(),
   ]);
   const pending = history.find((h) => h.status === 'PENDING');
   const wa = whatsappLink(s.whatsapp, `Hello, I just paid for my ${s.name} seller plan (store: ${store.name}).`);
@@ -39,6 +43,10 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
       </PageTitle>
       <p className="text-sm text-muted">On every plan, {s.name} takes {s.commissionPercent}% of each item your customers buy (paid from Dashboard → Commission).</p>
       {welcome && <p className="alert-ok">Your seller account is ready. Choose a plan to open your store.</p>}
+      {payment === 'success' && <p className="alert-ok">Payment received. Your plan is active.</p>}
+      {payment === 'failed' && <p className="alert-error">The payment didn’t go through. Nothing was charged.</p>}
+      {payment === 'pending' && <p className="rounded-xl bg-[#3D2E0A] px-4 py-3 text-sm text-warn">We’re waiting for the payment to be confirmed. Refresh in a minute.</p>}
+      <Help steps={['Pick the plan you want below.', 'Pay online with Flutterwave or Paystack: your store opens instantly.', 'Or pay by bank transfer and upload the receipt: your store opens once the admin confirms.']} />
 
       <div className="grid gap-5 lg:grid-cols-3">
         {PLAN_ORDER.map((p) => (
@@ -59,6 +67,29 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
         ))}
       </div>
 
+      {providers.length > 0 && (
+        <section className="card p-6">
+          <h2 className="text-lg font-semibold text-white">Pay online <span className="badge ml-1 bg-[#0F3B2C] text-success">Instant</span></h2>
+          <p className="mb-4 mt-1 text-sm text-muted">Card, bank transfer or USSD. Your plan starts the moment you pay.</p>
+          <ActionForm action={paySubscriptionOnline} submit="Continue to payment" pendingText="Opening payment…" className="grid gap-4 lg:grid-cols-2">
+            <fieldset>
+              <legend className="label">Plan</legend>
+              <div className="grid gap-2">
+                {PLAN_ORDER.map((p) => (
+                  <label key={p} className="flex cursor-pointer items-center gap-3 rounded-xl border border-line2 bg-panel2 px-3 py-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/10">
+                    <input type="radio" name="plan" value={p} defaultChecked={p === (store.plan ?? 'STARTER')} className="accent-accent" />
+                    <span className="flex-1 font-semibold text-white">{PLANS[p].name}</span>
+                    <span className="text-soft">₦{s.prices[p].toLocaleString()}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <PayMethods providers={providers} />
+          </ActionForm>
+        </section>
+      )}
+
+      <h2 className="font-display text-xl font-bold text-white">Or pay by bank transfer</h2>
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="card p-6">
           <h2 className="text-lg font-semibold text-white">1. Transfer to</h2>
@@ -130,7 +161,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
                 {history.map((h) => (
                   <tr key={h.id}>
                     <td className="text-muted">{formatDate(h.createdAt)}</td>
-                    <td className="text-white">{PLANS[h.plan].name}</td>
+                    <td className="text-white">{PLANS[h.plan].name} <span className="text-xs text-muted">({h.method === 'online' ? 'online' : 'transfer'})</span></td>
                     <td>{naira(h.amount)}</td>
                     <td>
                       <span className={`badge ${statusBadge[h.status]}`}>{h.status.toLowerCase()}</span>

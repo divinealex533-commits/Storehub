@@ -8,6 +8,9 @@ import { PLANS } from '@/lib/plans';
 import { DEFAULT_SETTINGS, getSettings, type SiteSettings } from '@/lib/settings';
 import { cleanDomain } from '@/lib/store';
 import { addDomainToVercel, vercelConfigured } from '@/lib/vercel';
+import { logActivity } from '@/lib/activity';
+import { settleReportFee } from '@/lib/reports';
+import { extendStore } from '@/lib/subscription';
 import type { FormState } from './types';
 
 const done = () => revalidatePath('/', 'layout');
@@ -25,41 +28,53 @@ export async function reviewSubscription(_: FormState, fd: FormData): Promise<Fo
 
   if (fd.get('decision') === 'reject') {
     await prisma.subscription.update({ where: { id }, data: { status: 'REJECTED', reviewNote: String(fd.get('note') ?? '').slice(0, 300), reviewedAt: new Date() } });
+    await logActivity({ storeId: sub.storeId, actor: 'admin', action: 'subscription.rejected', detail: `Rejected ${sub.store.name}'s ${PLANS[sub.plan].name} payment.` });
     done();
     return { ok: 'Payment rejected. The seller will see your note.' };
   }
 
-  const now = new Date();
-  const start = sub.store.activeUntil && sub.store.activeUntil > now && !sub.store.suspended ? sub.store.activeUntil : now;
-  const end = new Date(start.getTime() + sub.days * DAY);
-  await prisma.$transaction([
-    prisma.subscription.update({ where: { id }, data: { status: 'APPROVED', reviewedAt: now, periodStart: start, periodEnd: end } }),
-    prisma.store.update({ where: { id: sub.storeId }, data: { plan: sub.plan, activeUntil: end } }),
-  ]);
+  const { start, end } = await extendStore(sub.storeId, sub.plan, sub.days);
+  await prisma.subscription.update({ where: { id }, data: { status: 'APPROVED', reviewedAt: new Date(), periodStart: start, periodEnd: end } });
+  await logActivity({ storeId: sub.storeId, actor: 'admin', action: 'subscription.approved', detail: `Approved ${sub.store.name}'s ${PLANS[sub.plan].name} plan (until ${end.toDateString()}).` });
   done();
   return { ok: `Approved. ${sub.store.name} is on ${PLANS[sub.plan].name} until ${end.toDateString()}.` };
 }
 
-/** Seller paid their commission: approving reduces what they owe. */
-export async function reviewCommissionPayment(_: FormState, fd: FormData): Promise<FormState> {
+/** Admin pays a seller's withdrawal (mark paid) or rejects it (money goes back to their balance). */
+export async function reviewWithdrawal(_: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
   const id = String(fd.get('id'));
-  const p = await prisma.commissionPayment.findUnique({ where: { id }, include: { store: { select: { name: true } } } });
-  if (!p) return { error: 'Payment not found.' };
-  if (p.status !== 'PENDING') return { error: 'This payment was already handled.' };
+  const w = await prisma.withdrawal.findUnique({ where: { id }, include: { store: { select: { name: true } } } });
+  if (!w) return { error: 'Withdrawal not found.' };
+  if (w.status !== 'PENDING') return { error: 'This withdrawal was already handled.' };
+  const note = String(fd.get('note') ?? '').trim().slice(0, 300);
   if (fd.get('decision') === 'reject') {
-    await prisma.commissionPayment.update({ where: { id }, data: { status: 'REJECTED', reviewNote: String(fd.get('note') ?? '').slice(0, 300), reviewedAt: new Date() } });
+    await prisma.$transaction([
+      prisma.withdrawal.update({ where: { id }, data: { status: 'REJECTED', note, reviewedAt: new Date() } }),
+      prisma.store.update({ where: { id: w.storeId }, data: { balance: { increment: w.amount } } }),
+    ]);
+    await logActivity({ storeId: w.storeId, actor: 'admin', action: 'withdrawal.rejected', detail: `Rejected ${w.store.name}'s withdrawal of ₦${(w.amount / 100).toLocaleString()} (returned to balance).` });
     done();
-    return { ok: 'Payment rejected.' };
+    return { ok: 'Rejected. The money went back to the seller’s balance.' };
   }
-  const amount = Math.round(Number(fd.get('amount')) * 100);
-  if (!Number.isFinite(amount) || amount <= 0) return { error: 'Enter the amount you received.' };
-  await prisma.$transaction([
-    prisma.commissionPayment.update({ where: { id }, data: { status: 'APPROVED', approvedAmount: amount, reviewedAt: new Date() } }),
-    prisma.store.update({ where: { id: p.storeId }, data: { commissionOwed: { decrement: amount }, commissionPaid: { increment: amount } } }),
-  ]);
+  await prisma.withdrawal.update({ where: { id }, data: { status: 'PAID', note, reviewedAt: new Date() } });
+  await logActivity({ storeId: w.storeId, actor: 'admin', action: 'withdrawal.paid', detail: `Paid ${w.store.name} ₦${(w.amount / 100).toLocaleString()}.` });
   done();
-  return { ok: `Recorded ${p.store.name}'s commission payment.` };
+  return { ok: `Marked as paid: ₦${(w.amount / 100).toLocaleString()} to ${w.store.name}.` };
+}
+
+/** Dismiss a report that isn't fair (it stops counting towards the fee). */
+export async function dismissReport(fd: FormData) {
+  await requireAdmin();
+  await prisma.report.update({ where: { id: String(fd.get('id')) }, data: { dismissed: fd.get('dismissed') !== 'false' } });
+  done();
+}
+
+/** Clear a store's report fee without payment, and reopen it. */
+export async function waiveReportFee(fd: FormData) {
+  await requireAdmin();
+  await settleReportFee(String(fd.get('id')), 'waived by the admin');
+  done();
 }
 
 /** Manually set a store's plan and add (or remove) days, e.g. for a cash payment or a gift. */
@@ -75,6 +90,7 @@ export async function adjustStore(_: FormState, fd: FormData): Promise<FormState
   const base = store.activeUntil && store.activeUntil > now ? store.activeUntil : now;
   const activeUntil = days ? new Date(base.getTime() + days * DAY) : store.activeUntil;
   await prisma.store.update({ where: { id }, data: { plan, activeUntil } });
+  await logActivity({ storeId: id, actor: 'admin', action: 'store.adjusted', detail: `Set ${store.name} to ${PLANS[plan].name}${days ? `, ${days > 0 ? '+' : ''}${days} days` : ''}.` });
   done();
   return { ok: `Saved. ${store.name}: ${PLANS[plan].name}${activeUntil ? ` until ${activeUntil.toDateString()}` : ''}.` };
 }
@@ -87,6 +103,7 @@ export async function setStoreFlag(fd: FormData) {
   if (flag === 'suspended' || flag === 'featured') {
     await prisma.store.update({ where: { id }, data: flag === 'suspended' ? { suspended: value } : { featured: value } });
   }
+  await logActivity({ storeId: id, actor: 'admin', action: `store.${flag}`, detail: `${value ? 'Turned on' : 'Turned off'} “${flag}” for a store.` });
   if (flag === 'banned') {
     const store = await prisma.store.findUnique({ where: { id }, select: { ownerId: true } });
     if (store) await prisma.user.update({ where: { id: store.ownerId }, data: { banned: value, sessionVersion: { increment: 1 } } });
@@ -121,6 +138,7 @@ export async function updateDomainRequest(_: FormState, fd: FormData): Promise<F
       prisma.store.update({ where: { id: req.storeId }, data: { customDomain: domain, domainChoice: 'OWN' } }),
     ]);
     done();
+    await logActivity({ storeId: req.storeId, actor: 'admin', action: 'domain.connected', detail: `Connected ${domain}.` });
     return { ok: `${domain} is now connected to the store.${vercelNote}` };
   }
   if (status === 'PURCHASED' || status === 'CANCELLED' || status === 'REQUESTED') {
@@ -192,6 +210,10 @@ export async function deleteCategory(fd: FormData) {
 export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
   const current = await getSettings();
+  const num = (k: string, fallback: number) => {
+    const n = Number(fd.get(k));
+    return fd.get(k) !== null && Number.isFinite(n) ? n : fallback;
+  };
   const price = (k: string, fallback: number) => {
     const n = Number(fd.get(k));
     return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
@@ -208,6 +230,11 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
       STANDARD: price('priceSTANDARD', current.prices.STANDARD),
       PRO: price('pricePRO', current.prices.PRO),
     },
+    reportLimit: Math.max(0, Math.round(num('reportLimit', current.reportLimit))),
+    reportFee: Math.max(0, Math.round(num('reportFee', current.reportFee))),
+    minWithdrawal: Math.max(100, Math.round(num('minWithdrawal', current.minWithdrawal))),
+    flutterwave: fd.get('flutterwave') === 'on',
+    paystack: fd.get('paystack') === 'on',
     commissionPercent: (() => {
       const n = Number(fd.get('commissionPercent'));
       return Number.isFinite(n) && n >= 0 && n <= 50 ? n : current.commissionPercent;
@@ -215,6 +242,7 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   };
   await prisma.setting.upsert({ where: { key: 'site' }, create: { key: 'site', value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
   revalidateTag('settings');
+  await logActivity({ actor: 'admin', action: 'settings.saved', detail: 'Updated site settings.' });
   done();
   return { ok: 'Settings saved.' };
 }

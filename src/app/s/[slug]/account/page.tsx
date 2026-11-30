@@ -5,7 +5,9 @@ import { requireCustomer } from '@/lib/customerAuth';
 import { decryptSecret } from '@/lib/crypto';
 import { formatDate, naira, signedNaira } from '@/lib/format';
 import { loadStore } from '@/lib/storePage';
-import { revokeApiKey, submitDeposit } from '@/app/actions/customer';
+import { reportStore, revokeApiKey, startTopup } from '@/app/actions/customer';
+import { availableProviders } from '@/lib/payments';
+import PayMethods from '@/components/PayMethods';
 import ActionForm from '@/components/ActionForm';
 import ApiKeyForm from '@/components/ApiKeyForm';
 import CopyButton from '@/components/CopyButton';
@@ -16,11 +18,10 @@ export const metadata = { title: 'My account' };
 export const dynamic = 'force-dynamic';
 
 const CHECKOUT_STATUS = {
-  AWAITING_PAYMENT: ['Waiting for your payment', 'bg-[#3D2E0A] text-warn'],
-  UNDER_REVIEW: ['Seller is checking your payment', 'bg-[#10294A] text-[#7DB8FF]'],
+  AWAITING_PAYMENT: ['Waiting for payment', 'bg-[#3D2E0A] text-warn'],
   COMPLETED: ['Completed', 'bg-[#0F3B2C] text-success'],
-  REJECTED: ['Rejected', 'bg-[#3A1520] text-danger'],
-  EXPIRED: ['Expired', 'bg-line text-soft'],
+  REFUNDED: ['Refunded to wallet', 'bg-[#10294A] text-[#7DB8FF]'],
+  EXPIRED: ['Ended', 'bg-line text-soft'],
 } as const;
 
 function secretOf(enc: string) {
@@ -31,13 +32,13 @@ function secretOf(enc: string) {
   }
 }
 
-export default async function AccountPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ bought?: string }> }) {
+export default async function AccountPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ bought?: string; payment?: string }> }) {
   const { store, base, f } = await loadStore(params);
   if (!f.live) return null;
   const customer = await requireCustomer(store.id, base, `${base}/account`);
-  const { bought } = await searchParams;
+  const { bought, payment } = await searchParams;
 
-  const [orders, checkouts, txs, deposits, referrals, keys] = await Promise.all([
+  const [orders, checkouts, txs, providers, referrals, keys] = await Promise.all([
     prisma.order.findMany({
       where: { customerId: customer.id },
       orderBy: { createdAt: 'desc' },
@@ -45,13 +46,13 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
       include: { listing: { select: { title: true, platform: true } }, credential: { select: { login: true, secretEnc: true } } },
     }),
     prisma.checkout.findMany({
-      where: { customerId: customer.id, status: { not: 'COMPLETED' } },
+      where: { customerId: customer.id, status: { in: ['AWAITING_PAYMENT', 'REFUNDED'] }, createdAt: { gt: new Date(Date.now() - 3 * 86_400_000) } },
       orderBy: { createdAt: 'desc' },
       take: 10,
-      select: { reference: true, status: true, amount: true, quantity: true, rejectReason: true, createdAt: true, listing: { select: { title: true } } },
+      select: { reference: true, status: true, amount: true, quantity: true, createdAt: true, listing: { select: { title: true } } },
     }),
     f.wallet ? prisma.walletTx.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: 'desc' }, take: 15 }) : Promise.resolve([]),
-    f.wallet ? prisma.deposit.findMany({ where: { customerId: customer.id, status: 'PENDING' }, select: { id: true, amount: true, createdAt: true } }) : Promise.resolve([]),
+    availableProviders(),
     f.referrals ? prisma.customer.count({ where: { referredById: customer.id } }) : Promise.resolve(0),
     f.api ? prisma.storeApiKey.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: 'desc' } }) : Promise.resolve([]),
   ]);
@@ -59,7 +60,6 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const h = await headers();
   const origin = `${h.get('x-forwarded-proto') ?? 'https'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
   const refLink = `${origin}${base}/signup?ref=${customer.referralCode}`;
-  const bank = store.accountNumber ? store : null;
 
   return (
     <div className="container-x space-y-6 py-8">
@@ -76,6 +76,9 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
         )}
       </div>
       {bought && <p className="alert-ok">Purchase complete. Your logs are below.</p>}
+      {payment === 'success' && <p className="alert-ok">Payment received. Your wallet has been topped up.</p>}
+      {payment === 'failed' && <p className="alert-error">The payment didn’t go through. Nothing was charged.</p>}
+      {payment === 'pending' && <p className="rounded-xl bg-[#3D2E0A] px-4 py-3 text-sm text-warn">We’re waiting for your payment to be confirmed. Refresh in a minute.</p>}
 
       {checkouts.length > 0 && (
         <section className="card p-6">
@@ -85,7 +88,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
               <li key={c.reference} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="text-sm">
                   <div className="text-white">{c.quantity} × {c.listing.title} · {naira(c.amount)}</div>
-                  <div className="text-muted">{formatDate(c.createdAt)}{c.rejectReason ? ` · ${c.rejectReason}` : ''}</div>
+                  <div className="text-muted">{formatDate(c.createdAt)}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`badge ${CHECKOUT_STATUS[c.status][1]}`}>{CHECKOUT_STATUS[c.status][0]}</span>
@@ -107,7 +110,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
                 <li key={o.id} className="rounded-2xl border border-line bg-panel2/50 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span className="font-semibold text-white">{o.listing.title}</span>
-                    <span className="text-muted">{naira(o.amount)} · {formatDate(o.createdAt)}</span>
+                    <span className="flex items-center gap-3 text-muted">{naira(o.amount)} · {formatDate(o.createdAt)} <Link href={`${base}/p/${o.listingId}#reviews`} className="text-accent-text">Rate</Link></span>
                   </div>
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <div className="flex items-center gap-2 rounded-lg bg-ink px-3 py-2">
@@ -135,29 +138,16 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
         <div id="wallet" className="grid scroll-mt-24 gap-5 lg:grid-cols-2">
           <section className="card p-6">
             <h2 className="mb-1 text-lg font-semibold text-white">Top up wallet</h2>
-            {bank ? (
-              <>
-                <p className="mb-4 text-sm text-muted">Transfer to the account below, then upload your receipt.</p>
-                <div className="mb-4 rounded-xl border border-line2 bg-panel2 p-4">
-                  <div className="text-sm text-muted">{bank.bankName}</div>
-                  <div className="flex items-center gap-2"><span className="font-mono text-xl font-bold text-white">{bank.accountNumber}</span><CopyButton value={bank.accountNumber} label="Account number" /></div>
-                  <div className="text-sm text-soft">{bank.accountName}</div>
-                </div>
-                <ActionForm action={submitDeposit} submit="Send for approval" pendingText="Uploading…" compress="proof" resetOnOk>
-                  <StoreFields storeId={store.id} base={base} />
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div><label htmlFor="amount" className="label">Amount sent (₦)</label><input id="amount" name="amount" type="number" min={100} step="any" required className="input" /></div>
-                    <div><label htmlFor="senderName" className="label">Sender name</label><input id="senderName" name="senderName" required className="input" /></div>
-                  </div>
-                  <div><label htmlFor="proof" className="label">Receipt screenshot</label><input id="proof" name="proof" type="file" accept="image/*" required className="input py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-line file:px-3 file:py-1.5 file:text-soft" /></div>
-                </ActionForm>
-                {deposits.length > 0 && (
-                  <p className="mt-3 text-sm text-warn">{deposits.length} top-up{deposits.length === 1 ? '' : 's'} waiting for the seller: {deposits.map((d) => naira(d.amount)).join(', ')}</p>
-                )}
-              </>
-            ) : (
-              <p className="text-muted">The seller hasn’t added payment details yet. Please contact them.</p>
-            )}
+            <p className="mb-4 text-sm text-muted">Add money once, then buy in one tap. Paid online and added instantly.</p>
+            <ActionForm action={startTopup} submit="Top up" pendingText="Opening payment…">
+              <StoreFields storeId={store.id} base={base} />
+              <div>
+                <label htmlFor="amount" className="label">Amount (₦)</label>
+                <input id="amount" name="amount" type="number" min={100} step="any" required placeholder="5000" className="input" />
+                <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted">Popular: ₦2,000 · ₦5,000 · ₦10,000 · ₦20,000</div>
+              </div>
+              <PayMethods providers={providers} />
+            </ActionForm>
           </section>
           <section className="card p-6">
             <h2 className="mb-4 text-lg font-semibold text-white">Wallet history</h2>
@@ -190,6 +180,28 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
           <p className="mt-3 text-sm text-soft">{referrals} friend{referrals === 1 ? '' : 's'} joined · earned {naira(earned?._sum.amount ?? 0)}</p>
         </section>
       )}
+
+      <section id="report" className="card scroll-mt-24 p-6">
+        <h2 className="text-lg font-semibold text-white">Report this store</h2>
+        <p className="mt-1 text-sm text-muted">Something wrong (bad logs, no reply, scam)? Tell the site admin. Stores with too many reports are paused.</p>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-semibold text-danger">Write a report</summary>
+          <ActionForm action={reportStore} submit="Send report" pendingText="Sending…" className="mt-3 space-y-3" buttonClass="btn btn-danger" resetOnOk>
+            <StoreFields storeId={store.id} base={base} />
+            <div>
+              <label htmlFor="reason" className="label">Reason</label>
+              <select id="reason" name="reason" required className="input">
+                <option value="Logs didn't work">Logs didn’t work</option>
+                <option value="Wrong item">Wrong item</option>
+                <option value="Seller not responding">Seller not responding</option>
+                <option value="Scam / fraud">Scam / fraud</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <textarea name="details" rows={3} maxLength={1000} placeholder="What happened? Include the product and date." className="input" />
+          </ActionForm>
+        </details>
+      </section>
 
       {f.api && (
         <section className="card space-y-4 p-6">

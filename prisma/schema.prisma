@@ -39,10 +39,10 @@ enum CredentialStatus {
 
 enum CheckoutStatus {
   AWAITING_PAYMENT
-  UNDER_REVIEW
   COMPLETED
-  REJECTED
   EXPIRED
+  /// Paid, but the logs sold out meanwhile: the money went to the customer's wallet
+  REFUNDED
 }
 
 enum DomainChoice {
@@ -104,13 +104,13 @@ model Store {
   domainChoice  DomainChoice  @default(SITE)
   /// e.g. "shop.example.com" once the admin has connected it
   customDomain  String?       @unique
-  /// Where this store's customers send money
+  /// The seller's bank account: withdrawals are paid into it
   bankName      String        @default("")
   accountName   String        @default("")
   accountNumber String        @default("")
   whatsapp      String        @default("")
   telegram      String        @default("")
-  /// Standard & Pro: referral bonus = this % of a friend's first deposit, for deposits of minDeposit+ (kobo)
+  /// Standard & Pro: referral bonus = this % of a friend's first wallet top-up, for top-ups of minDeposit+ (kobo)
   referralPercent    Int      @default(5)
   referralMinDeposit Int      @default(100000)
   /// Pro theme
@@ -119,16 +119,30 @@ model Store {
   announcement  String        @default("")
   logoAt        DateTime?
   logo          StoreLogo?
-  /// Site commission on this store's sales (kobo): owed = not yet paid to the admin
-  commissionOwed Int          @default(0)
-  commissionPaid Int          @default(0)
-  commissionPayments CommissionPayment[]
+  /// Seller's earnings available to withdraw (kobo): sale price minus the site's commission
+  balance        Int          @default(0)
+  /// All-time earnings and all-time commission taken by the site (kobo)
+  earnedTotal    Int          @default(0)
+  commissionTotal Int         @default(0)
+  /// Customer reports: at the limit in Admin → Settings the store is paused until this fee (kobo) is paid
+  reportFeeDue   Int          @default(0)
+  reportBlocked  Boolean      @default(false)
+  /// Reports before this date were settled by paying the fee
+  reportsClearedAt DateTime?
+  reports        Report[]
+  withdrawals    Withdrawal[]
+  payments       Payment[]
+  /// Hide products with no stock from the storefront
+  hideSoldOut   Boolean       @default(false)
+  /// Warn the seller when a product's stock falls to this or below
+  lowStockAt    Int           @default(5)
+  reviews       Review[]
+  activities    Activity[]
   listings      Listing[]
   credentials   Credential[]
   customers     Customer[]
   orders        Order[]
   checkouts     Checkout[]
-  deposits      Deposit[]
   walletTxs     WalletTx[]
   coupons       Coupon[]
   apiKeys       StoreApiKey[]
@@ -146,7 +160,7 @@ model StoreLogo {
   type    String
 }
 
-/// A bank account sellers pay their subscription into. Managed in Admin → Bank accounts.
+/// A bank account sellers can pay their subscription into by transfer (the other option is paying online). Managed in Admin → Bank accounts.
 model BankAccount {
   id            String         @id @default(cuid())
   bankName      String
@@ -154,32 +168,10 @@ model BankAccount {
   accountNumber String
   active        Boolean        @default(true)
   subscriptions Subscription[]
-  commissionPayments CommissionPayment[]
   createdAt     DateTime       @default(now())
 }
 
-/// A seller paying the site's commission on their sales (bank transfer + receipt). Approving reduces what they owe.
-model CommissionPayment {
-  id            String       @id @default(cuid())
-  storeId       String
-  store         Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  amount        Int
-  approvedAmount Int?
-  bankAccountId String?
-  bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
-  senderName    String
-  proof         Bytes
-  proofType     String
-  status        ReviewStatus @default(PENDING)
-  reviewNote    String       @default("")
-  reviewedAt    DateTime?
-  createdAt     DateTime     @default(now())
-
-  @@index([status, createdAt])
-  @@index([storeId, createdAt])
-}
-
-/// A seller's plan payment (bank transfer + receipt). Approving it opens/extends the store.
+/// A seller's plan payment. Online payments are approved automatically; transfers wait for the admin.
 model Subscription {
   id            String       @id @default(cuid())
   storeId       String
@@ -187,11 +179,13 @@ model Subscription {
   plan          Plan
   amount        Int
   days          Int
+  /// "transfer" (receipt uploaded, admin approves) or "online" (Flutterwave / Paystack, instant)
+  method        String       @default("transfer")
   bankAccountId String?
   bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
-  senderName    String
-  proof         Bytes
-  proofType     String
+  senderName    String       @default("")
+  proof         Bytes?
+  proofType     String?
   status        ReviewStatus @default(PENDING)
   reviewNote    String       @default("")
   reviewedAt    DateTime?
@@ -249,6 +243,7 @@ model Listing {
   credentials Credential[]
   orders      Order[]
   checkouts   Checkout[]
+  reviews     Review[]
   createdAt   DateTime     @default(now())
 
   @@index([storeId])
@@ -304,9 +299,11 @@ model Customer {
   lockedUntil    DateTime?
   orders         Order[]
   checkouts      Checkout[]
-  deposits       Deposit[]
   walletTxs      WalletTx[]
+  payments       Payment[]
+  reports        Report[]
   apiKeys        StoreApiKey[]
+  reviews        Review[]
   createdAt      DateTime      @default(now())
 
   @@unique([storeId, email])
@@ -324,8 +321,9 @@ model Order {
   credentialId String     @unique
   credential   Credential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
   amount       Int
-  /// The site's commission on this item (kobo), owed by the seller
+  /// The site's commission on this item, and what the seller earns (kobo)
   commission   Int        @default(0)
+  sellerAmount Int        @default(0)
   checkoutId   String?
   checkout     Checkout?  @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
   /// "web" or "api" (Pro reseller API)
@@ -336,8 +334,8 @@ model Order {
   @@index([customerId, createdAt])
 }
 
-/// Monthly (Starter) stores: the customer pays one order by bank transfer and uploads a receipt.
-/// The logins are RESERVED until the seller approves (then SOLD) or the checkout ends.
+/// "Buy now": the logins are RESERVED while the customer pays online (Flutterwave / Paystack),
+/// then SOLD when the payment is confirmed, or released if the checkout ends unpaid.
 model Checkout {
   id           String         @id @default(cuid())
   /// Short code the customer puts in the transfer narration
@@ -352,37 +350,15 @@ model Checkout {
   unitPrice    Int
   amount       Int
   status       CheckoutStatus @default(AWAITING_PAYMENT)
-  senderName   String?
-  proof        Bytes?
-  proofType    String?
-  rejectReason String         @default("")
+  /// Discount applied (Pro coupons), percent
+  discount     Int            @default(0)
+  couponId     String?
   expiresAt    DateTime
   paidAt       DateTime?
-  reviewedAt   DateTime?
   credentials  Credential[]
   orders       Order[]
+  payments     Payment[]
   createdAt    DateTime       @default(now())
-
-  @@index([storeId, status, createdAt])
-  @@index([customerId, createdAt])
-}
-
-/// Standard & Pro stores: a customer's wallet top-up claim with a receipt. The seller approves it.
-model Deposit {
-  id             String       @id @default(cuid())
-  storeId        String
-  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  customerId     String
-  customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  amount         Int
-  approvedAmount Int?
-  senderName     String
-  proof          Bytes
-  proofType      String
-  status         ReviewStatus @default(PENDING)
-  reviewNote     String       @default("")
-  reviewedAt     DateTime?
-  createdAt      DateTime     @default(now())
 
   @@index([storeId, status, createdAt])
   @@index([customerId, createdAt])
@@ -456,4 +432,133 @@ model Setting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+/// A customer's rating of a product they bought (1–5 stars). Sellers can hide reviews.
+model Review {
+  id         String   @id @default(cuid())
+  storeId    String
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  listingId  String
+  listing    Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  rating     Int
+  comment    String   @default("")
+  hidden     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([customerId, listingId])
+  @@index([listingId, hidden])
+  @@index([storeId, createdAt])
+}
+
+/// What happened on the site, for the admin's activity log (and each seller's own history).
+model Activity {
+  id        String   @id @default(cuid())
+  storeId   String?
+  store     Store?   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  /// "admin", "seller", "customer" or "system"
+  actor     String
+  actorName String   @default("")
+  /// Short machine name, e.g. "subscription.paid"
+  action    String
+  /// Plain-English sentence shown in the log
+  detail    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([storeId, createdAt])
+}
+
+enum PaymentProvider {
+  FLUTTERWAVE
+  PAYSTACK
+}
+
+enum PaymentPurpose {
+  /// A customer paying for an order
+  CHECKOUT
+  /// A customer topping up their wallet
+  TOPUP
+  /// A seller paying for a plan
+  SUBSCRIPTION
+  /// A seller paying the report fee
+  REPORT_FEE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+/// One online payment through Flutterwave or Paystack. reference is ours (sent to the gateway).
+model Payment {
+  id          String          @id @default(cuid())
+  reference   String          @unique
+  provider    PaymentProvider
+  purpose     PaymentPurpose
+  /// kobo
+  amount      Int
+  status      PaymentStatus   @default(PENDING)
+  storeId     String?
+  store       Store?          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerId  String?
+  customer    Customer?       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  checkoutId  String?
+  checkout    Checkout?       @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
+  /// For SUBSCRIPTION payments
+  plan        Plan?
+  email       String
+  /// Where to send the payer back to after paying
+  returnTo    String
+  /// The gateway's own transaction id
+  providerRef String?
+  paidAt      DateTime?
+  createdAt   DateTime        @default(now())
+
+  @@index([status, createdAt])
+  @@index([storeId, createdAt])
+}
+
+enum WithdrawalStatus {
+  PENDING
+  PAID
+  REJECTED
+}
+
+/// A seller asks to be paid out from their balance. The money is held until the admin pays or rejects it.
+model Withdrawal {
+  id            String           @id @default(cuid())
+  storeId       String
+  store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  amount        Int
+  bankName      String
+  accountName   String
+  accountNumber String
+  status        WithdrawalStatus @default(PENDING)
+  note          String           @default("")
+  reviewedAt    DateTime?
+  createdAt     DateTime         @default(now())
+
+  @@index([status, createdAt])
+  @@index([storeId, createdAt])
+}
+
+/// A customer reports a store (scam, bad logs…). The admin can dismiss reports.
+model Report {
+  id         String   @id @default(cuid())
+  storeId    String
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  reason     String
+  details    String   @default("")
+  dismissed  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([createdAt])
 }

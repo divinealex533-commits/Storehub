@@ -7,6 +7,7 @@ import { features } from '@/lib/plans';
 import { releaseExpiredCheckouts } from '@/lib/purchase';
 import { deleteCredential } from '@/app/actions/seller';
 import AddLogsForms from '@/components/AddLogsForms';
+import Help from '@/components/Help';
 import Locked from '@/components/Locked';
 import PageTitle from '@/components/PageTitle';
 import RevealCell from '@/components/RevealCell';
@@ -65,9 +66,18 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
         Add the account logins you sell. Passwords and details are encrypted, and each buyer only sees what they paid for.
       </PageTitle>
 
+      <Help
+        open={count('AVAILABLE') + count('SOLD') === 0}
+        steps={[
+          'Pick the product the logs are for.',
+          <>“Add single”: type one login, its password and any extra details (2FA, recovery email…). “Add multiple”: paste many, one per line, like <span className="font-mono">login:password</span> or <span className="font-mono">login:password:details</span>.</>,
+          'Optional preview: a profile link or number customers can see before buying.',
+          'Each login is sold once, oldest first. Buyers see the password only after paying.',
+        ]}
+      />
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="card p-4"><div className="text-sm text-muted">Available</div><div className="font-display text-2xl font-bold text-success">{count('AVAILABLE').toLocaleString()}</div></div>
-        <div className="card p-4"><div className="text-sm text-muted">Reserved (awaiting payment)</div><div className="font-display text-2xl font-bold text-warn">{count('RESERVED').toLocaleString()}</div></div>
+        <div className="card p-4"><div className="text-sm text-muted">Held (customer paying)</div><div className="font-display text-2xl font-bold text-warn">{count('RESERVED').toLocaleString()}</div></div>
         <div className="card p-4"><div className="text-sm text-muted">Sold</div><div className="font-display text-2xl font-bold text-white">{count('SOLD').toLocaleString()}</div></div>
       </div>
 

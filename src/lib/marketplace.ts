@@ -5,7 +5,7 @@ export function publicListingWhere(extra: Prisma.ListingWhereInput = {}): Prisma
   return {
     active: true,
     hiddenByAdmin: false,
-    store: { activeUntil: { gt: new Date() }, suspended: false, plan: { not: null }, owner: { banned: false } },
+    store: { activeUntil: { gt: new Date() }, suspended: false, reportBlocked: false, plan: { not: null }, owner: { banned: false } },
     ...extra,
   };
 }

@@ -18,12 +18,12 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
       include: { store: { select: { name: true } }, listing: { select: { title: true } }, customer: { select: { name: true, email: true } } },
     }),
     prisma.order.count(),
-    prisma.checkout.count({ where: { status: 'UNDER_REVIEW' } }),
+    prisma.checkout.count({ where: { status: 'AWAITING_PAYMENT', expiresAt: { gt: new Date() } } }),
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE));
   return (
     <>
-      <PageTitle title="Orders">Sales across every store ({total.toLocaleString()}). {waiting} payment{waiting === 1 ? ' is' : 's are'} waiting for sellers to confirm.</PageTitle>
+      <PageTitle title="Orders" action={<a href="/api/export/orders" className="btn btn-ghost btn-sm">⬇ Download CSV</a>}>Sales across every store ({total.toLocaleString()}). {waiting} customer{waiting === 1 ? ' is' : 's are'} paying right now.</PageTitle>
       <section className="card p-6">
         <div className="table-wrap">
           <table className="data-table">

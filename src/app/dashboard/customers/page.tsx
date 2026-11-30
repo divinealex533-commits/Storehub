@@ -6,6 +6,7 @@ import { features } from '@/lib/plans';
 import { creditCustomer, toggleBanCustomer } from '@/app/actions/seller';
 import ActionForm from '@/components/ActionForm';
 import Locked from '@/components/Locked';
+import Help from '@/components/Help';
 import PageTitle from '@/components/PageTitle';
 import SubmitButton from '@/components/SubmitButton';
 
@@ -42,9 +43,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageTitle title="Users pool">
+      <PageTitle title="Users pool" action={<a href="/api/export/customers" className="btn btn-ghost btn-sm">⬇ Download CSV</a>}>
         Everyone who has an account on your store.{f.wallet ? ` Wallet balances held: ${naira(wallets._sum.balance ?? 0)}.` : ''}
       </PageTitle>
+      <Help steps={[
+        'Everyone who signs up on your store appears here.',
+        'Block someone to stop them logging in and buying.',
+        ...(f.wallet ? ['“Adjust wallet” gives a customer credit from your own earnings balance (use minus to take it back).'] : []),
+      ]} />
       <form role="search" className="max-w-sm">
         <label htmlFor="q" className="sr-only">Search customers</label>
         <input id="q" name="q" defaultValue={q} placeholder="Search name or email…" className="input" />
@@ -76,7 +82,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                       <summary className="btn btn-ghost btn-sm cursor-pointer list-none">Adjust wallet</summary>
                       <ActionForm action={creditCustomer} submit="Save" pendingText="…" className="mt-2 w-64 space-y-2" buttonClass="btn btn-primary btn-sm w-full" resetOnOk>
                         <input type="hidden" name="id" value={c.id} />
-                        <input name="amount" type="number" step="any" required placeholder="₦ amount (−500 to remove)" className="input py-2 text-sm" />
+                        <input name="amount" type="number" step="any" required placeholder="₦ amount (from your balance; −500 to take back)" className="input py-2 text-sm" />
                         <input name="reason" placeholder="Reason (customer sees this)" className="input py-2 text-sm" />
                       </ActionForm>
                     </details>

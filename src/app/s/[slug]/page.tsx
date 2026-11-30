@@ -12,7 +12,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
   const q = f.fullStorefront ? sp.q?.trim() : undefined;
   const cat = f.fullStorefront ? sp.cat : undefined;
 
-  const listings = await prisma.listing.findMany({
+  const all = await prisma.listing.findMany({
     where: {
       storeId: store.id,
       active: true,
@@ -23,11 +23,18 @@ export default async function Storefront({ params, searchParams }: { params: Pro
     orderBy: { createdAt: 'desc' },
     include: { category: true, _count: { select: { credentials: { where: { status: 'AVAILABLE' } }, orders: true } } },
   });
+  // Sellers can choose to hide sold-out products
+  const listings = store.hideSoldOut ? all.filter((l) => l._count.credentials > 0) : all;
+  const ratings = await prisma.review.groupBy({ by: ['listingId'], where: { storeId: store.id, hidden: false }, _avg: { rating: true }, _count: true });
+  const ratingOf = (id: string) => {
+    const r = ratings.find((x) => x.listingId === id);
+    return r ? { avg: r._avg.rating ?? 0, count: r._count } : undefined;
+  };
   const cats = Array.from(new Map(listings.filter((l) => l.category).map((l) => [l.category!.id, l.category!])).values()).sort((a, b) => a.order - b.order);
   const bestSellers = f.theme ? [...listings].filter((l) => l._count.orders > 0).sort((a, b) => b._count.orders - a._count.orders).slice(0, 4) : [];
   const accent = f.theme ? store.accentColor : undefined;
   const card = (l: (typeof listings)[number]) => (
-    <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={l._count.credentials} accent={accent} />
+    <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={l._count.credentials} accent={accent} rating={ratingOf(l.id)} />
   );
   const pill = (on: boolean) => `shrink-0 rounded-full border px-3.5 py-2 text-sm font-medium ${on ? 'bg-store border-transparent bg-accent text-white' : 'border-line2 text-soft hover:text-white'}`;
   const link = (over: Record<string, string | undefined>) => {

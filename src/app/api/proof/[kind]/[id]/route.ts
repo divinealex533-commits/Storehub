@@ -4,10 +4,7 @@ import { getSession } from '@/lib/auth';
 
 const notFound = () => new NextResponse('Not found', { status: 404 });
 
-/**
- * Payment receipts. subscription / commission: the admin and the seller who paid.
- * checkout / deposit: the admin and the seller whose store received it. Nobody else.
- */
+/** Plan payment receipts (bank transfers): only the admin and the seller who paid can see them. */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ kind: string; id: string }> }) {
   const session = await getSession();
   if (!session) return notFound();
@@ -17,9 +14,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ kin
 
   let row: { storeId: string; proof: Uint8Array | null; proofType: string | null } | null = null;
   if (kind === 'subscription') row = await prisma.subscription.findUnique({ where: { id }, select: { storeId: true, proof: true, proofType: true } });
-  else if (kind === 'checkout') row = await prisma.checkout.findUnique({ where: { id }, select: { storeId: true, proof: true, proofType: true } });
-  else if (kind === 'commission') row = await prisma.commissionPayment.findUnique({ where: { id }, select: { storeId: true, proof: true, proofType: true } });
-  else if (kind === 'deposit') row = await prisma.deposit.findUnique({ where: { id }, select: { storeId: true, proof: true, proofType: true } });
 
   if (!row?.proof || !row.proofType) return notFound();
   if (!admin && row.storeId !== ownStore?.id) return notFound();

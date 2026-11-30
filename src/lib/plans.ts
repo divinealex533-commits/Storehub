@@ -14,7 +14,8 @@ export const PLANS: Record<Plan, { name: string; period: string; days: number; d
       'Add logs pool & manage logs pool',
       'Listings pool with categories',
       'Users pool (your customers)',
-      'Orders: customers pay by transfer, you approve',
+      'Online checkout: Flutterwave & Paystack',
+      'Earnings balance & withdrawals',
       'Sellers chat',
     ],
   },
@@ -27,7 +28,7 @@ export const PLANS: Record<Plan, { name: string; period: string; days: number; d
     features: [
       'Everything in Monthly',
       'Full storefront: hero, search, category browsing',
-      'Customer wallets: top up once, buy instantly',
+      'Customer wallets: top up once, buy in one tap',
       'Referral system: customers earn for inviting friends',
       'Credit or adjust customer wallets',
     ],
@@ -59,10 +60,10 @@ export function hasPlan(plan: Plan | null | undefined, min: Plan) {
   return Boolean(plan) && RANK[plan!] >= RANK[min];
 }
 
-export type StoreState = { plan: Plan | null; activeUntil: Date | null; suspended: boolean };
+export type StoreState = { plan: Plan | null; activeUntil: Date | null; suspended: boolean; reportBlocked?: boolean };
 
 export function isLive(s: StoreState) {
-  return Boolean(s.plan && s.activeUntil && s.activeUntil > new Date() && !s.suspended);
+  return Boolean(s.plan && s.activeUntil && s.activeUntil > new Date() && !s.suspended && !s.reportBlocked);
 }
 
 export function daysLeft(until: Date | null) {

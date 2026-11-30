@@ -18,7 +18,7 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
     orderBy: history ? { reviewedAt: 'desc' } : { createdAt: 'asc' },
     take: history ? 100 : 200,
     select: {
-      id: true, plan: true, amount: true, days: true, senderName: true, status: true, reviewNote: true, createdAt: true, reviewedAt: true, periodEnd: true,
+      id: true, plan: true, amount: true, days: true, senderName: true, method: true, status: true, reviewNote: true, createdAt: true, reviewedAt: true, periodEnd: true,
       bankAccount: { select: { bankName: true, accountNumber: true } },
       store: { select: { name: true, slug: true, activeUntil: true, owner: { select: { name: true, email: true, phone: true } } } },
     },
@@ -37,7 +37,7 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
           <ul className="space-y-3">
             {subs.map((s) => (
               <li key={s.id} className="flex flex-wrap items-start gap-4 rounded-2xl border border-line bg-panel2/50 p-4">
-                <ProofLink kind="subscription" id={s.id} />
+                {s.method === 'transfer' ? <ProofLink kind="subscription" id={s.id} /> : <span className="badge bg-[#0F3B2C] text-success">Paid online</span>}
                 <div className="min-w-[220px] flex-1 text-sm">
                   <div className="font-semibold text-white">{s.store.name} <span className="font-normal text-muted">/s/{s.store.slug}</span></div>
                   <div className="font-display text-xl font-bold text-white">{naira(s.amount)} <span className="text-sm font-medium text-muted">· {PLANS[s.plan].name} ({s.days} days)</span></div>

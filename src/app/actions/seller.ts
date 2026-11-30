@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import type { Plan } from '@prisma/client';
+import type { Plan, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { requireSeller } from '@/lib/auth';
 import { decryptSecret } from '@/lib/crypto';
@@ -10,9 +10,14 @@ import { naira } from '@/lib/format';
 import { readImage } from '@/lib/image';
 import { hasPlan, isLive, PLANS } from '@/lib/plans';
 import { bulkRows, singleRows } from '@/lib/pool';
-import { approveCheckout, approveDeposit, BuyError, rejectCheckout } from '@/lib/purchase';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { originFrom, startPayment } from '@/lib/payments';
+import { BuyError } from '@/lib/purchase';
+import { settleReportFee } from '@/lib/reports';
 import { getSettings } from '@/lib/settings';
 import { cleanDomain } from '@/lib/store';
+import { logActivity } from '@/lib/activity';
 import type { FormState } from './types';
 
 const kobo = (n: number) => Math.round(n * 100);
@@ -56,36 +61,82 @@ export async function submitSubscription(_: FormState, fd: FormData): Promise<Fo
       proofType: img.image.type,
     },
   });
+  await logActivity({ storeId: store.id, actor: 'seller', actorName: store.name, action: 'subscription.paid', detail: `${store.name} paid for the ${PLANS[plan].name} plan (waiting for approval).` });
   done();
   return { ok: 'Payment sent for approval. Your store opens as soon as the admin confirms it.' };
 }
 
-// ── Commission (the site's cut of each sale) ─────────
+// ── Paying online (plan, report fee) ─────────────────
 
-export async function submitCommissionPayment(_: FormState, fd: FormData): Promise<FormState> {
+export async function paySubscriptionOnline(_: FormState, fd: FormData): Promise<FormState> {
+  const { user, store } = await requireSeller();
+  const plan = String(fd.get('plan')) as Plan;
+  if (!(plan in PLANS)) return { error: 'Choose a plan.' };
+  const settings = await getSettings();
+  const pay = await startPayment({
+    provider: fd.get('method') === 'PAYSTACK' ? 'PAYSTACK' : 'FLUTTERWAVE',
+    purpose: 'SUBSCRIPTION',
+    amount: kobo(settings.prices[plan]),
+    email: user.email,
+    name: user.name,
+    origin: originFrom(await headers()),
+    returnTo: '/dashboard/subscribe',
+    storeId: store.id,
+    plan,
+    description: `${settings.name} ${PLANS[plan].name} plan for ${store.name}`,
+  });
+  if ('error' in pay) return { error: pay.error };
+  redirect(pay.url);
+}
+
+/** Pay the report fee: from the earnings balance, or online. Reopens the store. */
+export async function payReportFee(_: FormState, fd: FormData): Promise<FormState> {
+  const { user, store } = await requireSeller();
+  if (!store.reportFeeDue) return { error: 'You have no report fee to pay.' };
+  if (fd.get('method') === 'BALANCE') {
+    const r = await prisma.store.updateMany({ where: { id: store.id, balance: { gte: store.reportFeeDue } }, data: { balance: { decrement: store.reportFeeDue } } });
+    if (!r.count) return { error: 'Your balance is too low. Pay online instead.' };
+    await settleReportFee(store.id, `paid from ${store.name}'s balance (${naira(store.reportFeeDue)})`);
+    done();
+    return { ok: 'Fee paid. Your store is open again.' };
+  }
+  const pay = await startPayment({
+    provider: fd.get('method') === 'PAYSTACK' ? 'PAYSTACK' : 'FLUTTERWAVE',
+    purpose: 'REPORT_FEE',
+    amount: store.reportFeeDue,
+    email: user.email,
+    name: user.name,
+    origin: originFrom(await headers()),
+    returnTo: '/dashboard/reports',
+    storeId: store.id,
+    description: `Report fee for ${store.name}`,
+  });
+  if ('error' in pay) return { error: pay.error };
+  redirect(pay.url);
+}
+
+// ── Earnings & withdrawals ───────────────────────────
+
+/** The seller asks to be paid out. The amount is held from their balance until the admin pays or rejects it. */
+export async function requestWithdrawal(_: FormState, fd: FormData): Promise<FormState> {
   const { store } = await requireSeller();
   const amount = kobo(Number(fd.get('amount')));
-  if (!Number.isFinite(amount) || amount < 100) return { error: 'Enter the amount you sent.' };
-  const senderName = String(fd.get('senderName') ?? '').trim().slice(0, 80);
-  if (senderName.length < 2) return { error: 'Enter the name on the account you paid from.' };
-  const img = await readImage(fd.get('proof'), 5 * 1024 * 1024);
-  if ('error' in img) return { error: img.error };
-  if (!img.image) return { error: 'Upload a screenshot of your transfer receipt.' };
-  if (await prisma.commissionPayment.count({ where: { storeId: store.id, status: 'PENDING' } })) {
-    return { error: 'You already have a commission payment waiting for approval.' };
+  const { minWithdrawal } = await getSettings();
+  if (!Number.isFinite(amount) || amount < minWithdrawal * 100) return { error: `The smallest withdrawal is ₦${minWithdrawal.toLocaleString()}.` };
+  if (!store.bankName || !store.accountNumber || !store.accountName) return { error: 'Add your bank account in Store settings first.' };
+  if (await prisma.withdrawal.count({ where: { storeId: store.id, status: 'PENDING' } })) return { error: 'You already have a withdrawal waiting. Please wait for it first.' };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const r = await tx.store.updateMany({ where: { id: store.id, balance: { gte: amount } }, data: { balance: { decrement: amount } } });
+      if (!r.count) throw new BuyError('That is more than your balance.');
+      await tx.withdrawal.create({ data: { storeId: store.id, amount, bankName: store.bankName, accountName: store.accountName, accountNumber: store.accountNumber } });
+    });
+  } catch (e) {
+    return { error: e instanceof BuyError ? e.message : 'Something went wrong.' };
   }
-  await prisma.commissionPayment.create({
-    data: {
-      storeId: store.id,
-      amount,
-      bankAccountId: String(fd.get('bankAccountId') ?? '') || null,
-      senderName,
-      proof: img.image.data,
-      proofType: img.image.type,
-    },
-  });
+  await logActivity({ storeId: store.id, actor: 'seller', actorName: store.name, action: 'withdrawal.requested', detail: `${store.name} asked to withdraw ${naira(amount)}.` });
   done();
-  return { ok: 'Payment sent for approval. Your balance updates once the admin confirms it.' };
+  return { ok: `Withdrawal of ${naira(amount)} requested. You'll be paid into ${store.bankName} ${store.accountNumber}.` };
 }
 
 // ── Store settings ───────────────────────────────────
@@ -104,7 +155,9 @@ export async function saveStoreSettings(_: FormState, fd: FormData): Promise<For
   const { store } = await requireSeller();
   const parsed = settingsSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]!.message };
-  const data: Record<string, unknown> = { ...parsed.data };
+  const data: Prisma.StoreUpdateInput = { ...parsed.data, hideSoldOut: fd.get('hideSoldOut') === 'on' };
+  const low = Number(fd.get('lowStockAt'));
+  if (Number.isFinite(low)) data.lowStockAt = Math.min(1000, Math.max(0, Math.round(low)));
   if (hasPlan(store.plan, 'STANDARD')) {
     const pct = Number(fd.get('referralPercent'));
     const min = Number(fd.get('referralMinDeposit'));
@@ -159,6 +212,7 @@ export async function requestDomain(_: FormState, fd: FormData): Promise<FormSta
   const open = await prisma.domainRequest.count({ where: { storeId: store.id, status: { in: ['REQUESTED', 'PURCHASED'] } } });
   if (open) return { error: 'You already have a domain request in progress.' };
   await prisma.domainRequest.create({ data: { storeId: store.id, domain, note: String(fd.get('note') ?? '').trim().slice(0, 300) } });
+  await logActivity({ storeId: store.id, actor: 'seller', actorName: store.name, action: 'domain.requested', detail: `${store.name} asked for the domain ${domain}.` });
   await prisma.store.update({ where: { id: store.id }, data: { domainChoice: 'OWN' } });
   done();
   return { ok: `Request for ${domain} sent. Now text the admin so they can buy it for you.` };
@@ -198,6 +252,7 @@ export async function createListing(_: FormState, fd: FormData): Promise<FormSta
       ...(img.image ? { imageAt: new Date(), image: { create: img.image } } : {}),
     },
   });
+  await logActivity({ storeId: s.store.id, actor: 'seller', actorName: s.store.name, action: 'product.created', detail: `${s.store.name} added the product “${title}” (${naira(kobo(price))}).` });
   done();
   return { ok: `Product “${title}” created. Now add logs to it in the logs pool.` };
 }
@@ -274,6 +329,7 @@ export async function addCredential(_: FormState, fd: FormData): Promise<FormSta
   const r = singleRows(fd);
   if ('error' in r) return r;
   await prisma.credential.createMany({ data: r.rows.map((row) => ({ ...row, storeId: s.store.id, listingId: listing.id })) });
+  await logActivity({ storeId: s.store.id, actor: 'seller', actorName: s.store.name, action: 'logs.added', detail: `${s.store.name} added ${r.rows.length} log${r.rows.length === 1 ? '' : 's'}.` });
   done();
   return { ok: r.rows.length === 1 ? `Added “${r.rows[0]!.login}” to the pool.` : `Added ${r.rows.length} logs to the pool.` };
 }
@@ -285,7 +341,10 @@ export async function addBulk(_: FormState, fd: FormData): Promise<FormState> {
   if (!listing) return { error: 'Choose which product these logs belong to.' };
   const r = bulkRows(fd);
   if ('error' in r) return r;
-  if (r.rows.length) await prisma.credential.createMany({ data: r.rows.map((row) => ({ ...row, storeId: s.store.id, listingId: listing.id })) });
+  if (r.rows.length) {
+    await prisma.credential.createMany({ data: r.rows.map((row) => ({ ...row, storeId: s.store.id, listingId: listing.id })) });
+    await logActivity({ storeId: s.store.id, actor: 'seller', actorName: s.store.name, action: 'logs.added', detail: `${s.store.name} added ${r.rows.length} logs.` });
+  }
   done();
   const parts = [`Added ${r.rows.length} log${r.rows.length === 1 ? '' : 's'}.`];
   if (r.bad) parts.push(`${r.bad} line${r.bad === 1 ? '' : 's'} not in login:password format (skipped).`);
@@ -311,49 +370,6 @@ export async function revealOwnCredential(id: string) {
   }
 }
 
-// ── Orders & payments ────────────────────────────────
-
-export async function reviewCheckout(_: FormState, fd: FormData): Promise<FormState> {
-  const s = await liveSeller();
-  if ('error' in s) return s;
-  const id = String(fd.get('id'));
-  try {
-    if (fd.get('decision') === 'approve') {
-      await approveCheckout(id, s.store.id);
-      done();
-      return { ok: 'Payment confirmed. The customer can now see their logs.' };
-    }
-    await rejectCheckout(id, s.store.id, String(fd.get('reason') ?? ''));
-    done();
-    return { ok: 'Checkout rejected and the logs went back to the pool.' };
-  } catch (e) {
-    return { error: e instanceof BuyError ? e.message : 'Something went wrong. Try again.' };
-  }
-}
-
-export async function reviewDeposit(_: FormState, fd: FormData): Promise<FormState> {
-  const s = await liveSeller('STANDARD');
-  if ('error' in s) return s;
-  const id = String(fd.get('id'));
-  if (fd.get('decision') === 'reject') {
-    const r = await prisma.deposit.updateMany({
-      where: { id, storeId: s.store.id, status: 'PENDING' },
-      data: { status: 'REJECTED', reviewNote: String(fd.get('note') ?? '').slice(0, 300), reviewedAt: new Date() },
-    });
-    done();
-    return r.count ? { ok: 'Top-up rejected.' } : { error: 'This top-up was already handled.' };
-  }
-  const amount = kobo(Number(fd.get('amount')));
-  if (!Number.isFinite(amount) || amount <= 0) return { error: 'Enter the amount you received.' };
-  try {
-    await approveDeposit(id, s.store, amount);
-    done();
-    return { ok: `Credited ${naira(amount)} to the customer's wallet.` };
-  } catch (e) {
-    return { error: e instanceof BuyError ? e.message : 'Something went wrong. Try again.' };
-  }
-}
-
 // ── Users pool ───────────────────────────────────────
 
 export async function creditCustomer(_: FormState, fd: FormData): Promise<FormState> {
@@ -365,11 +381,18 @@ export async function creditCustomer(_: FormState, fd: FormData): Promise<FormSt
   const reason = String(fd.get('reason') ?? '').trim().slice(0, 120) || (amount > 0 ? 'Added by the store' : 'Removed by the store');
   try {
     await prisma.$transaction(async (tx) => {
+      // Credit given to a customer comes out of the seller's own balance (and goes back to it when removed).
+      if (amount > 0) {
+        const paid = await tx.store.updateMany({ where: { id: s.store.id, balance: { gte: amount } }, data: { balance: { decrement: amount } } });
+        if (!paid.count) throw new BuyError('Your earnings balance is too low to give that much.');
+      } else {
+        await tx.store.update({ where: { id: s.store.id }, data: { balance: { increment: -amount } } });
+      }
       const r = await tx.customer.updateMany({
         where: { id, storeId: s.store.id, ...(amount < 0 ? { balance: { gte: -amount } } : {}) },
         data: { balance: { increment: amount } },
       });
-      if (!r.count) throw new BuyError('Not enough balance to remove that much.');
+      if (!r.count) throw new BuyError('The customer doesn’t have that much to remove.');
       await tx.walletTx.create({ data: { storeId: s.store.id, customerId: id, type: 'ADJUSTMENT', amount, description: reason } });
     });
   } catch (e) {
@@ -419,5 +442,37 @@ export async function toggleCoupon(fd: FormData) {
 export async function deleteCoupon(fd: FormData) {
   const { store } = await requireSeller();
   await prisma.coupon.deleteMany({ where: { id: String(fd.get('id')), storeId: store.id } });
+  done();
+}
+
+// ── Bulk price change ────────────────────────────────
+
+/** Change many prices at once: raise/lower by a %, or set one price. Optional: only one category. */
+export async function bulkPrice(_: FormState, fd: FormData): Promise<FormState> {
+  const s = await liveSeller();
+  if ('error' in s) return s;
+  const mode = String(fd.get('mode'));
+  const value = Number(fd.get('value'));
+  if (!Number.isFinite(value) || value === 0) return { error: 'Enter a number.' };
+  const categoryId = String(fd.get('categoryId') ?? '') || undefined;
+  const listings = await prisma.listing.findMany({ where: { storeId: s.store.id, ...(categoryId ? { categoryId } : {}) }, select: { id: true, price: true } });
+  if (!listings.length) return { error: 'No products to change.' };
+  const next = (price: number) => {
+    if (mode === 'set') return kobo(value);
+    if (mode === 'amount') return price + kobo(value);
+    return Math.round(price * (1 + value / 100));
+  };
+  if (listings.some((l) => next(l.price) < 100)) return { error: 'That would make a price lower than ₦1.' };
+  await prisma.$transaction(listings.map((l) => prisma.listing.update({ where: { id: l.id }, data: { price: next(l.price) } })));
+  await logActivity({ storeId: s.store.id, actor: 'seller', actorName: s.store.name, action: 'product.bulkprice', detail: `${s.store.name} changed ${listings.length} prices at once.` });
+  done();
+  return { ok: `Updated ${listings.length} price${listings.length === 1 ? '' : 's'}.` };
+}
+
+// ── Reviews ──────────────────────────────────────────
+
+export async function toggleReview(fd: FormData) {
+  const { store } = await requireSeller();
+  await prisma.review.updateMany({ where: { id: String(fd.get('id')), storeId: store.id }, data: { hidden: fd.get('hidden') === 'true' } });
   done();
 }

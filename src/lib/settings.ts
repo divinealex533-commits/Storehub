@@ -15,6 +15,15 @@ export type SiteSettings = {
   prices: Record<Plan, number>;
   /** The site's cut of every item sold in a seller's store (percent) */
   commissionPercent: number;
+  /** Customer reports before a store is paused until it pays the report fee (0 = never) */
+  reportLimit: number;
+  /** The report fee in naira */
+  reportFee: number;
+  /** Which online checkouts customers can use (each also needs its secret key set) */
+  flutterwave: boolean;
+  paystack: boolean;
+  /** Smallest withdrawal a seller can request, in naira */
+  minWithdrawal: number;
 };
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -26,6 +35,11 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   announcement: '',
   prices: { STARTER: PLANS.STARTER.defaultPrice, STANDARD: PLANS.STANDARD.defaultPrice, PRO: PLANS.PRO.defaultPrice },
   commissionPercent: 10,
+  reportLimit: 10,
+  reportFee: 5_000,
+  flutterwave: true,
+  paystack: true,
+  minWithdrawal: 1_000,
 };
 
 /** Cached; saving in Admin → Settings refreshes it immediately (tag "settings"). */

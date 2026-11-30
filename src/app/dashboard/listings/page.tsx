@@ -3,7 +3,8 @@ import { prisma } from '@/lib/db';
 import { requireSeller } from '@/lib/auth';
 import { naira } from '@/lib/format';
 import { features } from '@/lib/plans';
-import { createListing, deleteListing, editListing, toggleListing } from '@/app/actions/seller';
+import { bulkPrice, createListing, deleteListing, editListing, toggleListing } from '@/app/actions/seller';
+import Help from '@/components/Help';
 import ActionForm from '@/components/ActionForm';
 import ListingFields from '@/components/ListingFields';
 import ListingThumb from '@/components/ListingThumb';
@@ -36,12 +37,49 @@ export default async function ListingsPage() {
         Your products. Pick a category and platform, set a price, then add the logins in the <Link href="/dashboard/logs" className="font-semibold text-accent-text">logs pool</Link>. Each login is sold once, oldest first.
       </PageTitle>
 
+      <Help
+        open={listings.length === 0}
+        steps={[
+          'Create a product: pick a category, type the platform (e.g. Instagram), the name customers see and the price.',
+          'Add a photo if you like. It makes your store look better.',
+          <>Then go to the <Link href="/dashboard/logs" className="font-semibold text-accent-text">logs pool</Link> and add the logins for it. Customers can only buy when there’s stock.</>,
+          'Click “Live” to hide a product without deleting it.',
+        ]}
+      />
       <section className="card p-6">
         <h2 className="mb-4 text-lg font-semibold text-white">New product</h2>
         <ActionForm action={createListing} submit="Create product" pendingText="Creating…" compress="image" resetOnOk>
           <ListingFields categories={categories} platforms={platforms} idPrefix="new" />
         </ActionForm>
       </section>
+
+      {listings.length > 1 && (
+        <section className="card p-6">
+          <h2 className="mb-1 text-lg font-semibold text-white">Change many prices at once</h2>
+          <p className="mb-4 text-sm text-muted">e.g. raise everything by 10%, cut by ₦500, or set all Instagram products to one price.</p>
+          <ActionForm action={bulkPrice} submit="Apply to prices" pendingText="Updating…" className="flex flex-wrap items-end gap-3" buttonClass="btn btn-primary">
+            <div>
+              <label htmlFor="bp-mode" className="label">How</label>
+              <select id="bp-mode" name="mode" className="input">
+                <option value="percent">Change by % (use minus to lower)</option>
+                <option value="amount">Change by ₦ (use minus to lower)</option>
+                <option value="set">Set every price to ₦</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="bp-value" className="label">Number</label>
+              <input id="bp-value" name="value" type="number" step="any" required placeholder="10" className="input w-32" />
+            </div>
+            <div className="min-w-[200px]">
+              <label htmlFor="bp-cat" className="label">Which products</label>
+              <select id="bp-cat" name="categoryId" className="input">
+                <option value="">All my products</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>Only {c.emoji} {c.name}</option>)}
+              </select>
+            </div>
+          </ActionForm>
+        </section>
+      )}
 
       <section className="card p-6">
         <h2 className="mb-4 text-lg font-semibold text-white">Your products <span className="text-sm font-normal text-muted">({listings.length})</span></h2>
@@ -59,7 +97,9 @@ export default async function ListingsPage() {
                       {l.category ? `${l.category.emoji} ${l.category.name} · ` : ''}{l.platform} · {naira(l.price)}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-2 text-xs">
-                      <span className={`badge ${l._count.credentials ? 'bg-[#0F3B2C] text-success' : 'bg-[#3A1520] text-danger'}`}>{l._count.credentials} in stock</span>
+                      <span className={`badge ${!l._count.credentials ? 'bg-[#3A1520] text-danger' : l._count.credentials <= store.lowStockAt ? 'bg-[#3D2E0A] text-warn' : 'bg-[#0F3B2C] text-success'}`}>
+                        {l._count.credentials ? `${l._count.credentials} in stock${l._count.credentials <= store.lowStockAt ? ' · low' : ''}` : 'Sold out'}
+                      </span>
                       <span className="badge bg-line text-soft">{l._count.orders} sold</span>
                       {l.hiddenByAdmin && <span className="badge bg-[#3A1520] text-danger">Hidden by admin</span>}
                     </div>

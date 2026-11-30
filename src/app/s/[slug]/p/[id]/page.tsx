@@ -2,12 +2,15 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { getCustomer } from '@/lib/customerAuth';
-import { naira } from '@/lib/format';
+import { formatDate, naira } from '@/lib/format';
 import { itemPreview } from '@/lib/image';
+import { availableProviders } from '@/lib/payments';
 import { loadStore } from '@/lib/storePage';
-import { buy } from '@/app/actions/customer';
+import { buy, submitReview } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import ListingThumb from '@/components/ListingThumb';
+import PayMethods from '@/components/PayMethods';
+import Stars from '@/components/Stars';
 import StoreFields from '@/components/StoreFields';
 
 export const dynamic = 'force-dynamic';
@@ -21,9 +24,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     include: { category: true, _count: { select: { credentials: { where: { status: 'AVAILABLE' } }, orders: true } } },
   });
   if (!listing) notFound();
-  const [customer, previews] = await Promise.all([
-    getCustomer(store.id),
+  const customer = await getCustomer(store.id);
+  const [previews, providers, reviews, rating, bought, mine] = await Promise.all([
     prisma.credential.findMany({ where: { listingId: listing.id, status: 'AVAILABLE', previewUrl: { not: null } }, select: { previewUrl: true }, orderBy: { createdAt: 'asc' }, take: 12 }),
+    availableProviders(),
+    prisma.review.findMany({ where: { listingId: listing.id, hidden: false }, orderBy: { createdAt: 'desc' }, take: 20, include: { customer: { select: { name: true } } } }),
+    prisma.review.aggregate({ where: { listingId: listing.id, hidden: false }, _avg: { rating: true }, _count: true }),
+    customer ? prisma.order.count({ where: { customerId: customer.id, listingId: listing.id } }) : Promise.resolve(0),
+    customer ? prisma.review.findUnique({ where: { customerId_listingId: { customerId: customer.id, listingId: listing.id } } }) : Promise.resolve(null),
   ]);
   const stock = listing._count.credentials;
 
@@ -56,6 +64,45 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               </ul>
             </section>
           )}
+
+          <section id="reviews" className="card scroll-mt-24 p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-white">Reviews</h2>
+              {rating._count > 0 && <Stars value={rating._avg.rating ?? 0} count={rating._count} size="md" />}
+            </div>
+            {bought > 0 && (
+              <div className="mb-5 rounded-xl border border-line bg-panel2/50 p-4">
+                <h3 className="mb-2 text-sm font-semibold text-white">{mine ? 'Update your review' : 'You bought this. How was it?'}</h3>
+                <ActionForm action={submitReview} submit={mine ? 'Update review' : 'Post review'} pendingText="Posting…" className="space-y-3" buttonClass="btn btn-primary btn-sm">
+                  <StoreFields storeId={store.id} base={base} />
+                  <input type="hidden" name="listingId" value={listing.id} />
+                  <div>
+                    <label htmlFor="rating" className="label">Your rating</label>
+                    <select id="rating" name="rating" defaultValue={mine?.rating ?? 5} className="input">
+                      <option value={5}>★★★★★ Excellent</option>
+                      <option value={4}>★★★★ Good</option>
+                      <option value={3}>★★★ Okay</option>
+                      <option value={2}>★★ Poor</option>
+                      <option value={1}>★ Bad</option>
+                    </select>
+                  </div>
+                  <textarea name="comment" rows={2} maxLength={500} defaultValue={mine?.comment} placeholder="What was good or bad? (optional)" className="input text-sm" />
+                </ActionForm>
+              </div>
+            )}
+            {reviews.length ? (
+              <ul className="space-y-4">
+                {reviews.map((r) => (
+                  <li key={r.id}>
+                    <div className="flex items-center gap-2 text-sm"><Stars value={r.rating} /> <span className="font-semibold text-white">{r.customer.name.split(' ')[0]}</span> <span className="text-muted">· {formatDate(r.createdAt)}</span></div>
+                    {r.comment && <p className="mt-1 text-sm text-soft">{r.comment}</p>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">No reviews yet.</p>
+            )}
+          </section>
         </div>
 
         <aside className="card h-fit space-y-5 p-6 lg:sticky lg:top-24">
@@ -63,17 +110,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <div className="text-sm font-medium uppercase tracking-wide text-muted">{listing.category ? `${listing.category.emoji} ${listing.category.name} · ` : ''}{listing.platform}</div>
             <h1 className="mt-1 font-display text-2xl font-bold text-white">{listing.title}</h1>
             <div className="text-store mt-3 font-display text-3xl font-bold text-white">{naira(listing.price)}</div>
-            <div className="mt-2 flex gap-2 text-sm">
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <span className={`badge ${stock ? 'bg-[#0F3B2C] text-success' : 'bg-[#3A1520] text-danger'}`}>{stock ? `${stock} in stock` : 'Sold out'}</span>
               {listing._count.orders > 0 && <span className="badge bg-line text-soft">{listing._count.orders} sold</span>}
+              {rating._count > 0 && <a href="#reviews"><Stars value={rating._avg.rating ?? 0} count={rating._count} /></a>}
             </div>
           </div>
           {stock > 0 && (
-            <ActionForm action={buy} submit={f.wallet ? 'Buy now' : 'Buy now · pay by transfer'} pendingText="Processing…" buttonClass="btn btn-primary w-full">
+            <ActionForm action={buy} submit="Buy now" pendingText="Opening payment…" buttonClass="btn btn-primary w-full">
               <StoreFields storeId={store.id} base={base} />
               <input type="hidden" name="listingId" value={listing.id} />
               <div>
-                <label htmlFor="quantity" className="label">Quantity</label>
+                <label htmlFor="quantity" className="label">How many?</label>
                 <input id="quantity" name="quantity" type="number" min={1} max={Math.min(100, stock)} defaultValue={1} className="input" />
               </div>
               {f.coupons && (
@@ -82,18 +130,17 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                   <input id="coupon" name="coupon" autoComplete="off" className="input uppercase" />
                 </div>
               )}
+              <PayMethods
+                providers={providers}
+                extra={f.wallet && customer ? { key: 'WALLET', hint: `balance ${naira(customer.balance)}` } : undefined}
+              />
               <p className="text-sm text-muted">
-                {!customer
-                  ? 'You’ll be asked to log in or sign up first.'
-                  : f.wallet
-                    ? `Paid from your wallet (balance ${naira(customer.balance)}). Your logs show instantly in My account.`
-                    : 'You’ll get the seller’s bank details. Upload your receipt, and your logs appear once the seller confirms.'}
+                {customer ? 'Your logs appear in My account as soon as you pay.' : 'You’ll be asked to log in or sign up first.'}
               </p>
             </ActionForm>
           )}
-          {customer && f.wallet && (
-            <Link href={`${base}/account#wallet`} className="btn btn-ghost w-full">Top up wallet</Link>
-          )}
+          {customer && f.wallet && <Link href={`${base}/account#wallet`} className="btn btn-ghost w-full">Top up wallet</Link>}
+          <Link href={`${base}/account#report`} className="block text-center text-xs text-muted hover:text-danger">Problem with this store? Report it</Link>
         </aside>
       </div>
     </div>

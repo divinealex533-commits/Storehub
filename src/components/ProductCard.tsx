@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { naira } from '@/lib/format';
 import ListingThumb from './ListingThumb';
+import Stars from './Stars';
 
 export type ProductCardProps = {
   href: string;
@@ -13,6 +14,7 @@ export type ProductCardProps = {
   storeName?: string;
   pro?: boolean;
   accent?: string;
+  rating?: { avg: number; count: number };
 };
 
 export default function ProductCard(p: ProductCardProps) {
@@ -27,6 +29,7 @@ export default function ProductCard(p: ProductCardProps) {
       <div className="flex flex-1 flex-col gap-1 p-4">
         <div className="text-xs font-medium uppercase tracking-wide text-muted">{p.platform}</div>
         <div className="line-clamp-2 font-semibold text-white">{p.title}</div>
+        {p.rating && <Stars value={p.rating.avg} count={p.rating.count} />}
         <div className="mt-auto flex items-center justify-between pt-2">
           <span className="font-display text-lg font-bold" style={p.accent ? { color: p.accent } : undefined}>{naira(p.price)}</span>
           {p.storeName && (

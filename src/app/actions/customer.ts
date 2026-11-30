@@ -9,10 +9,12 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { createCustomerSession, destroyCustomerSession, getCustomer } from '@/lib/customerAuth';
 import { sha256 } from '@/lib/crypto';
-import { readImage } from '@/lib/image';
 import { features } from '@/lib/plans';
+import { originFrom, startPayment } from '@/lib/payments';
 import { BuyError, buyWithWallet, startCheckout } from '@/lib/purchase';
+import { refreshReportBlock } from '@/lib/reports';
 import { rateLimit } from '@/lib/ratelimit';
+import { logActivity } from '@/lib/activity';
 import type { FormState } from './types';
 
 async function ip() {
@@ -97,7 +99,15 @@ export async function customerLogout(fd: FormData) {
   redirect(s.base || '/');
 }
 
-/** "Buy": wallet stores pay instantly from balance; monthly stores go to a bank-transfer checkout. */
+/** Gives back the logins held for a checkout that couldn't go to payment. */
+async function releaseCheckout(id: string) {
+  await prisma.$transaction([
+    prisma.credential.updateMany({ where: { checkoutId: id, status: 'RESERVED' }, data: { status: 'AVAILABLE', checkoutId: null } }),
+    prisma.checkout.update({ where: { id }, data: { status: 'EXPIRED' } }),
+  ]);
+}
+
+/** "Buy": wallet stores can pay from the wallet; everyone can pay online with Flutterwave or Paystack. */
 export async function buy(_: FormState, fd: FormData): Promise<FormState> {
   const s = await storeOf(fd);
   if (!s) return { error: 'Store not found.' };
@@ -107,15 +117,37 @@ export async function buy(_: FormState, fd: FormData): Promise<FormState> {
   const listingId = String(fd.get('listingId') ?? '');
   if (!customer) redirect(`${s.base}/login?next=${encodeURIComponent(`${s.base}/p/${listingId}`)}`);
   const quantity = Math.round(Number(fd.get('quantity')) || 1);
+  const coupon = String(fd.get('coupon') ?? '');
+  const method = String(fd.get('method') ?? '');
 
   let target: string;
   try {
-    if (f.wallet) {
-      await buyWithWallet({ store: s.store, customerId: customer.id, listingId, quantity, coupon: String(fd.get('coupon') ?? '') });
+    if (method === 'WALLET') {
+      const r = await buyWithWallet({ store: s.store, customerId: customer.id, listingId, quantity, coupon });
+      await logActivity({ storeId: s.store.id, actor: 'customer', actorName: customer.name, action: 'order.paid', detail: `${customer.name} bought ${quantity} × ${r.title} from ${s.store.name} (wallet).` });
       target = `${s.base}/account?bought=1`;
     } else {
-      const c = await startCheckout({ storeId: s.store.id, customerId: customer.id, listingId, quantity });
-      target = `${s.base}/checkout/${c.reference}`;
+      const provider = method === 'PAYSTACK' ? 'PAYSTACK' : 'FLUTTERWAVE';
+      const c = await startCheckout({ store: s.store, customerId: customer.id, listingId, quantity, coupon });
+      const listing = await prisma.listing.findUnique({ where: { id: listingId }, select: { title: true } });
+      const pay = await startPayment({
+        provider,
+        purpose: 'CHECKOUT',
+        amount: c.amount,
+        email: customer.email,
+        name: customer.name,
+        origin: originFrom(await headers()),
+        returnTo: `${s.base}/checkout/${c.reference}`,
+        storeId: s.store.id,
+        customerId: customer.id,
+        checkoutId: c.id,
+        description: `${quantity} × ${listing?.title ?? 'product'} from ${s.store.name}`,
+      });
+      if ('error' in pay) {
+        await releaseCheckout(c.id);
+        return { error: pay.error };
+      }
+      target = pay.url;
     }
   } catch (e) {
     return { error: e instanceof BuyError ? e.message : 'Something went wrong. Please try again.' };
@@ -124,29 +156,33 @@ export async function buy(_: FormState, fd: FormData): Promise<FormState> {
   redirect(target);
 }
 
-export async function submitCheckoutProof(_: FormState, fd: FormData): Promise<FormState> {
+/** "Pay" again for a checkout that is still waiting (e.g. the payer closed the payment page). */
+export async function payCheckout(_: FormState, fd: FormData): Promise<FormState> {
   const s = await storeOf(fd);
   if (!s) return { error: 'Store not found.' };
   const customer = await getCustomer(s.store.id);
   if (!customer) return { error: 'Log in again.' };
-  const checkout = await prisma.checkout.findFirst({ where: { reference: String(fd.get('reference') ?? ''), customerId: customer.id, storeId: s.store.id } });
-  if (!checkout) return { error: 'Checkout not found.' };
-  if (checkout.status !== 'AWAITING_PAYMENT') return { error: 'This checkout can no longer take a payment.' };
-  if (checkout.expiresAt < new Date()) return { error: 'This checkout has expired. Start a new order.' };
-  const senderName = String(fd.get('senderName') ?? '').trim().slice(0, 80);
-  if (senderName.length < 2) return { error: 'Enter the name on the account you paid from.' };
-  const img = await readImage(fd.get('proof'), 5 * 1024 * 1024);
-  if ('error' in img) return { error: img.error };
-  if (!img.image) return { error: 'Upload a screenshot of your transfer receipt.' };
-  await prisma.checkout.update({
-    where: { id: checkout.id },
-    data: { status: 'UNDER_REVIEW', senderName, proof: img.image.data, proofType: img.image.type, paidAt: new Date() },
+  const c = await prisma.checkout.findFirst({ where: { reference: String(fd.get('reference') ?? ''), customerId: customer.id, storeId: s.store.id }, include: { listing: { select: { title: true } } } });
+  if (!c || c.status !== 'AWAITING_PAYMENT' || c.expiresAt < new Date()) return { error: 'This checkout has ended. Start a new order.' };
+  const pay = await startPayment({
+    provider: fd.get('method') === 'PAYSTACK' ? 'PAYSTACK' : 'FLUTTERWAVE',
+    purpose: 'CHECKOUT',
+    amount: c.amount,
+    email: customer.email,
+    name: customer.name,
+    origin: originFrom(await headers()),
+    returnTo: `${s.base}/checkout/${c.reference}`,
+    storeId: s.store.id,
+    customerId: customer.id,
+    checkoutId: c.id,
+    description: `${c.quantity} × ${c.listing.title} from ${s.store.name}`,
   });
-  revalidatePath(`/s/${s.store.slug}`, 'layout');
-  return { ok: 'Receipt sent. Your logs appear in My account as soon as the seller confirms the payment.' };
+  if ('error' in pay) return { error: pay.error };
+  redirect(pay.url);
 }
 
-export async function submitDeposit(_: FormState, fd: FormData): Promise<FormState> {
+/** Wallet top-up through Flutterwave or Paystack (3-month & yearly stores). Credited instantly once paid. */
+export async function startTopup(_: FormState, fd: FormData): Promise<FormState> {
   const s = await storeOf(fd);
   if (!s) return { error: 'Store not found.' };
   if (!features(s.store).wallet) return { error: 'This store does not use wallets.' };
@@ -154,18 +190,38 @@ export async function submitDeposit(_: FormState, fd: FormData): Promise<FormSta
   if (!customer) return { error: 'Log in again.' };
   const amount = Math.round(Number(fd.get('amount')) * 100);
   if (!Number.isFinite(amount) || amount < 10000) return { error: 'Enter at least ₦100.' };
-  const senderName = String(fd.get('senderName') ?? '').trim().slice(0, 80);
-  if (senderName.length < 2) return { error: 'Enter the name on the account you paid from.' };
-  const img = await readImage(fd.get('proof'), 5 * 1024 * 1024);
-  if ('error' in img) return { error: img.error };
-  if (!img.image) return { error: 'Upload a screenshot of your transfer receipt.' };
-  const pending = await prisma.deposit.count({ where: { customerId: customer.id, status: 'PENDING' } });
-  if (pending >= 3) return { error: 'You have top-ups waiting for approval. Please wait for them first.' };
-  await prisma.deposit.create({
-    data: { storeId: s.store.id, customerId: customer.id, amount, senderName, proof: img.image.data, proofType: img.image.type },
+  if (amount > 1_000_000_00) return { error: 'The most you can add at once is ₦1,000,000.' };
+  const pay = await startPayment({
+    provider: fd.get('method') === 'PAYSTACK' ? 'PAYSTACK' : 'FLUTTERWAVE',
+    purpose: 'TOPUP',
+    amount,
+    email: customer.email,
+    name: customer.name,
+    origin: originFrom(await headers()),
+    returnTo: `${s.base}/account`,
+    storeId: s.store.id,
+    customerId: customer.id,
+    description: `Wallet top-up at ${s.store.name}`,
   });
-  revalidatePath(`/s/${s.store.slug}`, 'layout');
-  return { ok: 'Top-up sent. Your wallet is credited as soon as the seller confirms it.' };
+  if ('error' in pay) return { error: pay.error };
+  redirect(pay.url);
+}
+
+/** A customer reports the store. Too many reports pause the store until the seller pays a fee. */
+export async function reportStore(_: FormState, fd: FormData): Promise<FormState> {
+  const s = await storeOf(fd);
+  if (!s) return { error: 'Store not found.' };
+  const customer = await getCustomer(s.store.id);
+  if (!customer) return { error: 'Log in to report this store.' };
+  const reason = String(fd.get('reason') ?? '').trim().slice(0, 60);
+  if (!reason) return { error: 'Choose a reason.' };
+  const details = String(fd.get('details') ?? '').trim().slice(0, 1000);
+  const recent = await prisma.report.count({ where: { storeId: s.store.id, customerId: customer.id, createdAt: { gt: new Date(Date.now() - 7 * 86_400_000) } } });
+  if (recent) return { error: 'You already reported this store this week. The admin is looking into it.' };
+  await prisma.report.create({ data: { storeId: s.store.id, customerId: customer.id, reason, details } });
+  await logActivity({ storeId: s.store.id, actor: 'customer', actorName: customer.name, action: 'store.reported', detail: `${customer.name} reported ${s.store.name}: ${reason}.` });
+  await refreshReportBlock(s.store.id);
+  return { ok: 'Thanks. Your report was sent to the site admin.' };
 }
 
 type KeyState = { error?: string; ok?: string; key?: string } | undefined;
@@ -191,4 +247,25 @@ export async function revokeApiKey(fd: FormData) {
   if (!customer) return;
   await prisma.storeApiKey.updateMany({ where: { id: String(fd.get('id')), customerId: customer.id }, data: { revokedAt: new Date() } });
   revalidatePath(`/s/${s.store.slug}`, 'layout');
+}
+
+/** A customer rates a product they bought (one review per product; sending again updates it). */
+export async function submitReview(_: FormState, fd: FormData): Promise<FormState> {
+  const s = await storeOf(fd);
+  if (!s) return { error: 'Store not found.' };
+  const customer = await getCustomer(s.store.id);
+  if (!customer) return { error: 'Log in again.' };
+  const listingId = String(fd.get('listingId') ?? '');
+  const bought = await prisma.order.count({ where: { customerId: customer.id, listingId } });
+  if (!bought) return { error: 'You can only review products you bought.' };
+  const rating = Math.round(Number(fd.get('rating')));
+  if (!(rating >= 1 && rating <= 5)) return { error: 'Pick 1 to 5 stars.' };
+  const comment = String(fd.get('comment') ?? '').trim().slice(0, 500);
+  await prisma.review.upsert({
+    where: { customerId_listingId: { customerId: customer.id, listingId } },
+    create: { storeId: s.store.id, listingId, customerId: customer.id, rating, comment },
+    update: { rating, comment },
+  });
+  revalidatePath(`/s/${s.store.slug}`, 'layout');
+  return { ok: 'Thanks for your review!' };
 }

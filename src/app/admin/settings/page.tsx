@@ -29,8 +29,26 @@ export default async function SettingsPage() {
             {input('supportEmail', 'Support email', s.supportEmail, { type: 'email' })}
             {input('announcement', 'Announcement bar on the main site (optional)', s.announcement, { maxLength: 200 })}
           </div>
-          <h2 className="pt-2 font-semibold text-white">Your commission</h2>
-          <div className="max-w-xs">{input('commissionPercent', '% of every item sold in sellers’ stores', String(s.commissionPercent), { type: 'number', min: 0, max: 50, step: 'any', required: true })}</div>
+          <h2 className="pt-2 font-semibold text-white">Money</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {input('commissionPercent', 'Your commission: % of every item sold', String(s.commissionPercent), { type: 'number', min: 0, max: 50, step: 'any', required: true })}
+            {input('minWithdrawal', 'Smallest withdrawal a seller can ask for (₦)', String(s.minWithdrawal), { type: 'number', min: 100, required: true })}
+          </div>
+          <h2 className="pt-2 font-semibold text-white">Online checkout</h2>
+          <p className="text-sm text-muted">
+            Each also needs its secret key in Vercel → Settings → Environment Variables:{' '}
+            Flutterwave {process.env.FLW_SECRET_KEY ? <span className="text-success">key found ✓</span> : <span className="text-warn">FLW_SECRET_KEY missing</span>},{' '}
+            Paystack {process.env.PAYSTACK_SECRET_KEY ? <span className="text-success">key found ✓</span> : <span className="text-warn">PAYSTACK_SECRET_KEY missing</span>}.
+          </p>
+          <div className="flex flex-wrap gap-6 text-sm text-soft">
+            <label className="flex items-center gap-2"><input type="checkbox" name="flutterwave" defaultChecked={s.flutterwave} className="h-4 w-4 accent-accent" /> Flutterwave</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="paystack" defaultChecked={s.paystack} className="h-4 w-4 accent-accent" /> Paystack</label>
+          </div>
+          <h2 className="pt-2 font-semibold text-white">Customer reports</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {input('reportLimit', 'Reports before a store is paused (0 = never)', String(s.reportLimit), { type: 'number', min: 0, required: true })}
+            {input('reportFee', 'Fee to reopen a paused store (₦)', String(s.reportFee), { type: 'number', min: 0, required: true })}
+          </div>
           <h2 className="pt-2 font-semibold text-white">Plan prices (₦)</h2>
           <div className="grid gap-4 sm:grid-cols-3">
             {PLAN_ORDER.map((p) => input(`price${p}`, `${PLANS[p].name} (${PLANS[p].period})`, String(s.prices[p]), { type: 'number', min: 1, required: true }))}

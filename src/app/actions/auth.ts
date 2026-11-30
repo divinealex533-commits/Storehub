@@ -8,6 +8,7 @@ import { prisma } from '@/lib/db';
 import { createSession } from '@/lib/auth';
 import { rateLimit } from '@/lib/ratelimit';
 import { uniqueSlug } from '@/lib/store';
+import { logActivity } from '@/lib/activity';
 import type { FormState } from './types';
 
 async function ip() {
@@ -45,7 +46,9 @@ export async function sellerSignup(_: FormState, fd: FormData): Promise<FormStat
       passwordHash: await bcrypt.hash(password, 12),
       store: { create: { name: storeName, slug, whatsapp: phone } },
     },
+    include: { store: { select: { id: true } } },
   });
+  await logActivity({ storeId: user.store?.id, actor: 'seller', actorName: name, action: 'seller.signup', detail: `${name} signed up and opened “${storeName}”.` });
   await createSession(user, true);
   redirect('/dashboard/subscribe?welcome=1');
 }

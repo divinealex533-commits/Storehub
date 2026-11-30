@@ -11,20 +11,21 @@ export const metadata = { title: { default: 'Dashboard', template: '%s · Dashbo
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, store } = await requireSeller();
   const f = features(store);
-  const [s, checkouts, deposits] = await Promise.all([
+  const [s, withdrawals, reports] = await Promise.all([
     getSettings(),
-    prisma.checkout.count({ where: { storeId: store.id, status: 'UNDER_REVIEW' } }),
-    prisma.deposit.count({ where: { storeId: store.id, status: 'PENDING' } }),
+    prisma.withdrawal.count({ where: { storeId: store.id, status: 'PENDING' } }),
+    prisma.report.count({ where: { storeId: store.id, dismissed: false, ...(store.reportsClearedAt ? { createdAt: { gt: store.reportsClearedAt } } : {}) } }),
   ]);
   const items: NavItem[] = [
     { href: '/dashboard', label: 'Overview', icon: '🏠', exact: true },
     { href: '/dashboard/subscribe', label: 'My plan', icon: '💳' },
-    { href: '/dashboard/commission', label: 'Commission', icon: '🧮', badge: store.commissionOwed > 0 ? 1 : 0 },
     { href: '/dashboard/listings', label: 'Listing pool', icon: '🏷️', locked: !f.live },
     { href: '/dashboard/logs', label: 'Logs pool', icon: '🔑', locked: !f.live },
-    { href: '/dashboard/orders', label: 'Orders', icon: '🧾', locked: !f.live, badge: checkouts },
+    { href: '/dashboard/orders', label: 'Orders', icon: '🧾', locked: !f.live },
+    { href: '/dashboard/earnings', label: 'Earnings & withdrawals', icon: '💰', badge: withdrawals },
     { href: '/dashboard/customers', label: 'Users pool', icon: '👥', locked: !f.live },
-    { href: '/dashboard/deposits', label: 'Wallet top-ups', icon: '💵', locked: !f.wallet, badge: deposits },
+    { href: '/dashboard/reviews', label: 'Reviews', icon: '⭐', locked: !f.live },
+    { href: '/dashboard/reports', label: 'Reports', icon: '🚩', badge: store.reportBlocked ? 1 : reports },
     { href: '/dashboard/coupons', label: 'Coupons', icon: '🎟️', locked: !f.coupons },
     { href: '/dashboard/analytics', label: 'Analytics', icon: '📈', locked: !f.analytics },
     { href: '/dashboard/api', label: 'Reseller API', icon: '🧩', locked: !f.api },

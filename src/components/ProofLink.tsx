@@ -1,4 +1,4 @@
-export default function ProofLink({ kind, id }: { kind: 'subscription' | 'checkout' | 'deposit' | 'commission'; id: string }) {
+export default function ProofLink({ kind, id }: { kind: 'subscription'; id: string }) {
   return (
     <a href={`/api/proof/${kind}/${id}`} target="_blank" rel="noopener noreferrer" className="block w-20">
       {/* eslint-disable-next-line @next/next/no-img-element */}

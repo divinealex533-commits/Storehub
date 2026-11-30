@@ -1,5 +1,7 @@
 import { prisma } from '@/lib/db';
-import { formatDate } from '@/lib/format';
+import Link from 'next/link';
+import { formatDate, naira } from '@/lib/format';
+import { whatsappLink } from '@/lib/settings';
 import { isLive, PLAN_ORDER, PLANS } from '@/lib/plans';
 import { adjustStore, setStoreFlag } from '@/app/actions/admin';
 import ActionForm from '@/components/ActionForm';
@@ -63,15 +65,19 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
                     <span className={`badge ${live ? 'bg-[#0F3B2C] text-success' : 'bg-line text-soft'}`}>{live && s.plan ? PLANS[s.plan].name : s.suspended ? 'Suspended' : 'Inactive'}</span>
                     {s.featured && <span className="badge bg-[#3D2E0A] text-warn">Featured</span>}
                     {s.owner.banned && <span className="badge bg-[#3A1520] text-danger">Seller banned</span>}
+                    {s.reportBlocked && <span className="badge bg-[#3A1520] text-danger">Paused by reports</span>}
                     {s.customDomain && <span className="badge bg-[#10294A] text-[#7DB8FF]">{s.customDomain}</span>}
                   </div>
                   <div className="mt-1 text-sm text-muted">{s.owner.name} · {s.owner.email} · {s.owner.phone}</div>
                   <div className="mt-1 text-sm text-soft">
                     {s._count.listings} products · {stock.find((x) => x.storeId === s.id)?._count ?? 0} logs in stock · {s._count.orders} sold · {s._count.customers} customers
                   </div>
+                  <div className="text-sm text-soft">Balance {naira(s.balance)} · earned {naira(s.earnedTotal)} · your commission {naira(s.commissionTotal)}</div>
                   <div className="text-xs text-muted">Joined {formatDate(s.createdAt)}{s.activeUntil ? ` · plan ${live ? 'ends' : 'ended'} ${formatDate(s.activeUntil)}` : ''}</div>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {whatsappLink(s.owner.phone) && <a href={whatsappLink(s.owner.phone, `Hello ${s.owner.name}, this is the admin of ${s.name}.`)!} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">WhatsApp</a>}
+                  <Link href={`/admin/activity?store=${s.id}`} className="btn btn-ghost btn-sm">Activity</Link>
                   <Flag id={s.id} flag="featured" value={s.featured} on="Unfeature" off="Feature" />
                   <Flag id={s.id} flag="suspended" value={s.suspended} on="Unsuspend" off="Suspend" danger />
                   <Flag id={s.id} flag="banned" value={s.owner.banned} on="Unban seller" off="Ban seller" danger />

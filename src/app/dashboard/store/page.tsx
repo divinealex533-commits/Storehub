@@ -37,11 +37,16 @@ export default async function StoreSettingsPage() {
             <label htmlFor="bio" className="label">About your store</label>
             <textarea id="bio" name="bio" rows={3} defaultValue={store.bio} maxLength={400} className="input" placeholder="What you sell, delivery time, guarantees…" />
           </div>
-          <h3 className="pt-2 font-semibold text-white">Where customers pay you</h3>
+          <h3 className="pt-2 font-semibold text-white">Your bank account (withdrawals are paid here)</h3>
           <div className="grid gap-4 sm:grid-cols-3">
             {field('bankName', 'Bank', store.bankName, { placeholder: 'e.g. Opay' })}
             {field('accountNumber', 'Account number', store.accountNumber, { inputMode: 'numeric' })}
             {field('accountName', 'Account name', store.accountName)}
+          </div>
+          <h3 className="pt-2 font-semibold text-white">Stock</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {field('lowStockAt', 'Warn me when stock is at or below', String(store.lowStockAt), { type: 'number', min: 0, max: 1000 })}
+            <label className="flex items-center gap-2 self-end pb-3 text-sm text-soft"><input type="checkbox" name="hideSoldOut" defaultChecked={store.hideSoldOut} className="h-4 w-4 accent-accent" /> Hide sold-out products from my store</label>
           </div>
           <h3 className="pt-2 font-semibold text-white">Contacts shown on your store</h3>
           <div className="grid gap-4 sm:grid-cols-2">
