@@ -26,6 +26,7 @@ export default async function SettingsPage() {
             {input('tagline', 'Tagline', s.tagline, { maxLength: 120 })}
             {input('whatsapp', 'Your WhatsApp number (sellers text you here)', s.whatsapp, { placeholder: '080…' })}
             {input('telegram', 'Telegram (username or link)', s.telegram)}
+            {input('whatsappChannel', 'WhatsApp channel link (shown in the footer)', s.whatsappChannel, { placeholder: 'https://whatsapp.com/channel/…' })}
             {input('supportEmail', 'Support email', s.supportEmail, { type: 'email' })}
             {input('announcement', 'Announcement bar on the main site (optional)', s.announcement, { maxLength: 200 })}
           </div>

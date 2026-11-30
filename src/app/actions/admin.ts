@@ -252,6 +252,10 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
     tagline: String(fd.get('tagline') ?? '').trim().slice(0, 120),
     whatsapp: String(fd.get('whatsapp') ?? '').trim().slice(0, 20),
     telegram: String(fd.get('telegram') ?? '').trim().slice(0, 60),
+    whatsappChannel: (() => {
+      const v = String(fd.get('whatsappChannel') ?? '').trim().slice(0, 120);
+      return /^https:\/\/(www\.)?whatsapp\.com\/channel\/[A-Za-z0-9]+$/.test(v) ? v : '';
+    })(),
     supportEmail: String(fd.get('supportEmail') ?? '').trim().slice(0, 80),
     announcement: String(fd.get('announcement') ?? '').trim().slice(0, 200),
     prices: {

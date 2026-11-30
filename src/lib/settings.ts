@@ -9,6 +9,8 @@ export type SiteSettings = {
   /** Admin's WhatsApp number (e.g. 2348012345678). Sellers message it for domains and help. */
   whatsapp: string;
   telegram: string;
+  /** Link to the site's WhatsApp channel (shown in the footer) */
+  whatsappChannel: string;
   supportEmail: string;
   announcement: string;
   /** Plan prices in naira */
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   tagline: 'Open your own logs store in minutes.',
   whatsapp: '',
   telegram: '',
+  whatsappChannel: 'https://whatsapp.com/channel/0029VbE1thrJUM2fmdHs7P0z',
   supportEmail: '',
   announcement: '',
   prices: { STARTER: PLANS.STARTER.defaultPrice, STANDARD: PLANS.STANDARD.defaultPrice, PRO: PLANS.PRO.defaultPrice },
