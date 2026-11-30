@@ -1,0 +1,194 @@
+'use server';
+
+import { revalidatePath, revalidateTag } from 'next/cache';
+import type { Plan } from '@prisma/client';
+import { prisma } from '@/lib/db';
+import { requireAdmin } from '@/lib/auth';
+import { PLANS } from '@/lib/plans';
+import { DEFAULT_SETTINGS, getSettings, type SiteSettings } from '@/lib/settings';
+import { cleanDomain } from '@/lib/store';
+import { addDomainToVercel, vercelConfigured } from '@/lib/vercel';
+import type { FormState } from './types';
+
+const done = () => revalidatePath('/', 'layout');
+const DAY = 86_400_000;
+
+// ── Subscriptions ────────────────────────────────────
+
+/** Approving opens the store for the plan's days, added on top of any time still left. */
+export async function reviewSubscription(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(fd.get('id'));
+  const sub = await prisma.subscription.findUnique({ where: { id }, include: { store: true } });
+  if (!sub) return { error: 'Payment not found.' };
+  if (sub.status !== 'PENDING') return { error: 'This payment was already handled.' };
+
+  if (fd.get('decision') === 'reject') {
+    await prisma.subscription.update({ where: { id }, data: { status: 'REJECTED', reviewNote: String(fd.get('note') ?? '').slice(0, 300), reviewedAt: new Date() } });
+    done();
+    return { ok: 'Payment rejected. The seller will see your note.' };
+  }
+
+  const now = new Date();
+  const start = sub.store.activeUntil && sub.store.activeUntil > now && !sub.store.suspended ? sub.store.activeUntil : now;
+  const end = new Date(start.getTime() + sub.days * DAY);
+  await prisma.$transaction([
+    prisma.subscription.update({ where: { id }, data: { status: 'APPROVED', reviewedAt: now, periodStart: start, periodEnd: end } }),
+    prisma.store.update({ where: { id: sub.storeId }, data: { plan: sub.plan, activeUntil: end } }),
+  ]);
+  done();
+  return { ok: `Approved. ${sub.store.name} is on ${PLANS[sub.plan].name} until ${end.toDateString()}.` };
+}
+
+/** Manually set a store's plan and add (or remove) days, e.g. for a cash payment or a gift. */
+export async function adjustStore(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(fd.get('id'));
+  const store = await prisma.store.findUnique({ where: { id } });
+  if (!store) return { error: 'Store not found.' };
+  const plan = String(fd.get('plan')) as Plan;
+  if (!(plan in PLANS)) return { error: 'Choose a plan.' };
+  const days = Math.round(Number(fd.get('days')) || 0);
+  const now = new Date();
+  const base = store.activeUntil && store.activeUntil > now ? store.activeUntil : now;
+  const activeUntil = days ? new Date(base.getTime() + days * DAY) : store.activeUntil;
+  await prisma.store.update({ where: { id }, data: { plan, activeUntil } });
+  done();
+  return { ok: `Saved. ${store.name}: ${PLANS[plan].name}${activeUntil ? ` until ${activeUntil.toDateString()}` : ''}.` };
+}
+
+export async function setStoreFlag(fd: FormData) {
+  await requireAdmin();
+  const id = String(fd.get('id'));
+  const flag = String(fd.get('flag'));
+  const value = fd.get('value') === 'true';
+  if (flag === 'suspended' || flag === 'featured') {
+    await prisma.store.update({ where: { id }, data: flag === 'suspended' ? { suspended: value } : { featured: value } });
+  }
+  if (flag === 'banned') {
+    const store = await prisma.store.findUnique({ where: { id }, select: { ownerId: true } });
+    if (store) await prisma.user.update({ where: { id: store.ownerId }, data: { banned: value, sessionVersion: { increment: 1 } } });
+  }
+  done();
+}
+
+// ── Domains ──────────────────────────────────────────
+
+export async function updateDomainRequest(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(fd.get('id'));
+  const req = await prisma.domainRequest.findUnique({ where: { id } });
+  if (!req) return { error: 'Request not found.' };
+  const status = String(fd.get('status'));
+  const adminNote = String(fd.get('adminNote') ?? '').trim().slice(0, 300);
+
+  if (status === 'CONNECTED') {
+    const domain = cleanDomain(String(fd.get('domain') ?? req.domain));
+    if (!domain) return { error: 'Enter a valid domain.' };
+    const taken = await prisma.store.findFirst({ where: { customDomain: domain, NOT: { id: req.storeId } }, select: { name: true } });
+    if (taken) return { error: `${domain} is already connected to ${taken.name}.` };
+    let vercelNote = '';
+    if (vercelConfigured()) {
+      const r = await addDomainToVercel(domain);
+      vercelNote = 'error' in r ? ` Vercel: ${r.error} Add it by hand in Vercel → Domains.` : ' Added to Vercel too.';
+    } else {
+      vercelNote = ' Remember to add it in Vercel → Project → Settings → Domains.';
+    }
+    await prisma.$transaction([
+      prisma.domainRequest.update({ where: { id }, data: { status: 'CONNECTED', domain, adminNote } }),
+      prisma.store.update({ where: { id: req.storeId }, data: { customDomain: domain, domainChoice: 'OWN' } }),
+    ]);
+    done();
+    return { ok: `${domain} is now connected to the store.${vercelNote}` };
+  }
+  if (status === 'PURCHASED' || status === 'CANCELLED' || status === 'REQUESTED') {
+    await prisma.domainRequest.update({ where: { id }, data: { status, adminNote } });
+    done();
+    return { ok: 'Request updated.' };
+  }
+  return { error: 'Choose a status.' };
+}
+
+export async function disconnectDomain(fd: FormData) {
+  await requireAdmin();
+  await prisma.store.update({ where: { id: String(fd.get('id')) }, data: { customDomain: null } });
+  done();
+}
+
+// ── Products & chat ──────────────────────────────────
+
+export async function setListingHidden(fd: FormData) {
+  await requireAdmin();
+  await prisma.listing.update({ where: { id: String(fd.get('id')) }, data: { hiddenByAdmin: fd.get('hidden') === 'true' } });
+  done();
+}
+
+export async function deleteChatMessage(fd: FormData) {
+  await requireAdmin();
+  await prisma.chatMessage.update({ where: { id: String(fd.get('id')) }, data: { deletedAt: new Date() } });
+  revalidatePath('/admin/chat');
+}
+
+// ── Bank accounts, categories, settings ──────────────
+
+export async function addBankAccount(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const bankName = String(fd.get('bankName') ?? '').trim();
+  const accountName = String(fd.get('accountName') ?? '').trim();
+  const accountNumber = String(fd.get('accountNumber') ?? '').replace(/\s/g, '');
+  if (!bankName || !accountName || !/^\d{6,20}$/.test(accountNumber)) return { error: 'Fill in the bank, account name and account number.' };
+  await prisma.bankAccount.create({ data: { bankName, accountName, accountNumber } });
+  done();
+  return { ok: 'Bank account added. Sellers will see it when they subscribe.' };
+}
+
+export async function toggleBankAccount(fd: FormData) {
+  await requireAdmin();
+  await prisma.bankAccount.update({ where: { id: String(fd.get('id')) }, data: { active: fd.get('active') === 'true' } });
+  done();
+}
+
+export async function addCategory(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const name = String(fd.get('name') ?? '').trim().slice(0, 40);
+  if (name.length < 2) return { error: 'Enter a category name.' };
+  try {
+    await prisma.category.create({ data: { name, emoji: String(fd.get('emoji') ?? '').trim().slice(0, 4), order: Number(fd.get('order')) || 0 } });
+  } catch {
+    return { error: 'That category already exists.' };
+  }
+  done();
+  return { ok: `Category “${name}” added.` };
+}
+
+export async function deleteCategory(fd: FormData) {
+  await requireAdmin();
+  await prisma.category.delete({ where: { id: String(fd.get('id')) } });
+  done();
+}
+
+export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const current = await getSettings();
+  const price = (k: string, fallback: number) => {
+    const n = Number(fd.get(k));
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
+  };
+  const next: SiteSettings = {
+    name: String(fd.get('name') ?? '').trim().slice(0, 40) || DEFAULT_SETTINGS.name,
+    tagline: String(fd.get('tagline') ?? '').trim().slice(0, 120),
+    whatsapp: String(fd.get('whatsapp') ?? '').trim().slice(0, 20),
+    telegram: String(fd.get('telegram') ?? '').trim().slice(0, 60),
+    supportEmail: String(fd.get('supportEmail') ?? '').trim().slice(0, 80),
+    announcement: String(fd.get('announcement') ?? '').trim().slice(0, 200),
+    prices: {
+      STARTER: price('priceSTARTER', current.prices.STARTER),
+      STANDARD: price('priceSTANDARD', current.prices.STANDARD),
+      PRO: price('pricePRO', current.prices.PRO),
+    },
+  };
+  await prisma.setting.upsert({ where: { key: 'site' }, create: { key: 'site', value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
+  revalidateTag('settings');
+  done();
+  return { ok: 'Settings saved.' };
+}

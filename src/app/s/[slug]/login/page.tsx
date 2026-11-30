@@ -1,0 +1,36 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getCustomer } from '@/lib/customerAuth';
+import { loadStore } from '@/lib/storePage';
+import { customerLogin } from '@/app/actions/customer';
+import ActionForm from '@/components/ActionForm';
+import PasswordInput from '@/components/PasswordInput';
+import StoreFields from '@/components/StoreFields';
+
+export const metadata = { title: 'Log in' };
+export const dynamic = 'force-dynamic';
+
+export default async function CustomerLogin({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ next?: string }> }) {
+  const { store, base, f } = await loadStore(params);
+  if (!f.live) return null;
+  if (await getCustomer(store.id)) redirect(`${base}/account`);
+  const { next } = await searchParams;
+  return (
+    <div className="container-x flex justify-center py-12">
+      <div className="card w-full max-w-md p-6 sm:p-8">
+        <h1 className="font-display text-2xl font-bold text-white">Log in to {store.name}</h1>
+        <p className="mb-6 mt-1 text-sm text-muted">Your account on this store.</p>
+        <ActionForm action={customerLogin} submit="Log in" pendingText="Logging in…" buttonClass="btn btn-primary w-full">
+          <StoreFields storeId={store.id} base={base} />
+          {next && <input type="hidden" name="next" value={next} />}
+          <div><label htmlFor="email" className="label">Email</label><input id="email" name="email" type="email" autoComplete="email" required className="input" /></div>
+          <div><label htmlFor="password" className="label">Password</label><PasswordInput id="password" name="password" autoComplete="current-password" required /></div>
+          <label className="flex items-center gap-2 text-sm text-soft"><input type="checkbox" name="remember" defaultChecked className="h-4 w-4 accent-accent" /> Keep me logged in</label>
+        </ActionForm>
+        <p className="mt-6 text-center text-sm text-muted">
+          No account? <Link href={`${base}/signup${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-semibold text-accent-text">Sign up</Link>
+        </p>
+      </div>
+    </div>
+  );
+}

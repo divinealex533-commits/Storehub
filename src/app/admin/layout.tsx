@@ -1,0 +1,34 @@
+import type { ReactNode } from 'react';
+import AppShell from '@/components/AppShell';
+import type { NavItem } from '@/components/SideNav';
+import { prisma } from '@/lib/db';
+import { requireAdmin } from '@/lib/auth';
+import { getSettings } from '@/lib/settings';
+
+export const metadata = { title: { default: 'Admin', template: '%s · Admin' } };
+
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const admin = await requireAdmin();
+  const [s, subs, domains] = await Promise.all([
+    getSettings(),
+    prisma.subscription.count({ where: { status: 'PENDING' } }),
+    prisma.domainRequest.count({ where: { status: { in: ['REQUESTED', 'PURCHASED'] } } }),
+  ]);
+  const items: NavItem[] = [
+    { href: '/admin', label: 'Overview', icon: '🏠', exact: true },
+    { href: '/admin/subscriptions', label: 'Subscriptions', icon: '💳', badge: subs },
+    { href: '/admin/sellers', label: 'Sellers & stores', icon: '🏪' },
+    { href: '/admin/domains', label: 'Domains', icon: '🌐', badge: domains },
+    { href: '/admin/products', label: 'Products & logs', icon: '🔑' },
+    { href: '/admin/orders', label: 'Orders', icon: '🧾' },
+    { href: '/admin/chat', label: 'Sellers chat', icon: '💬' },
+    { href: '/admin/categories', label: 'Categories', icon: '🏷️' },
+    { href: '/admin/bank-accounts', label: 'Bank accounts', icon: '🏦' },
+    { href: '/admin/settings', label: 'Settings', icon: '⚙️' },
+  ];
+  return (
+    <AppShell items={items} title={admin.name} subtitle={admin.email} siteName={s.name} homeHref="/admin" badge={<span className="badge bg-accent text-white">Admin</span>}>
+      {children}
+    </AppShell>
+  );
+}

@@ -1,0 +1,55 @@
+import { unstable_cache } from 'next/cache';
+import type { Plan } from '@prisma/client';
+import { prisma } from './db';
+import { PLANS } from './plans';
+
+export type SiteSettings = {
+  name: string;
+  tagline: string;
+  /** Admin's WhatsApp number (e.g. 2348012345678). Sellers message it for domains and help. */
+  whatsapp: string;
+  telegram: string;
+  supportEmail: string;
+  announcement: string;
+  /** Plan prices in naira */
+  prices: Record<Plan, number>;
+};
+
+export const DEFAULT_SETTINGS: SiteSettings = {
+  name: process.env.SITE_NAME || 'StoreHub',
+  tagline: 'Open your own logs store in minutes.',
+  whatsapp: '',
+  telegram: '',
+  supportEmail: '',
+  announcement: '',
+  prices: { STARTER: PLANS.STARTER.defaultPrice, STANDARD: PLANS.STANDARD.defaultPrice, PRO: PLANS.PRO.defaultPrice },
+};
+
+/** Cached; saving in Admin → Settings refreshes it immediately (tag "settings"). */
+export const getSettings = unstable_cache(
+  async (): Promise<SiteSettings> => {
+    try {
+      const row = await prisma.setting.findUnique({ where: { key: 'site' } });
+      if (!row) return DEFAULT_SETTINGS;
+      const saved = JSON.parse(row.value) as Partial<SiteSettings>;
+      return { ...DEFAULT_SETTINGS, ...saved, prices: { ...DEFAULT_SETTINGS.prices, ...(saved.prices ?? {}) } };
+    } catch {
+      return DEFAULT_SETTINGS;
+    }
+  },
+  ['site-settings'],
+  { tags: ['settings'], revalidate: 300 },
+);
+
+/** wa.me link with an optional pre-filled message */
+export function whatsappLink(number: string, text?: string) {
+  const n = number.replace(/\D/g, '');
+  if (!n) return null;
+  const intl = n.length === 11 && n.startsWith('0') ? '234' + n.slice(1) : n;
+  return `https://wa.me/${intl}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+}
+
+export function telegramLink(handle: string) {
+  const h = handle.trim().replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '');
+  return h ? `https://t.me/${h}` : null;
+}

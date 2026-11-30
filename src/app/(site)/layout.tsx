@@ -1,0 +1,44 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import Logo from '@/components/Logo';
+import { getSession } from '@/lib/auth';
+import { getSettings, telegramLink, whatsappLink } from '@/lib/settings';
+
+export default async function SiteLayout({ children }: { children: ReactNode }) {
+  const [s, session] = await Promise.all([getSettings(), getSession()]);
+  const wa = whatsappLink(s.whatsapp);
+  const tg = telegramLink(s.telegram);
+  return (
+    <div className="flex min-h-screen flex-col">
+      {s.announcement && <div className="bg-accent px-4 py-2 text-center text-sm font-medium text-white">{s.announcement}</div>}
+      <header className="sticky top-0 z-30 border-b border-line bg-ink/85 backdrop-blur">
+        <div className="container-x flex items-center justify-between gap-3 py-3">
+          <Link href="/"><Logo name={s.name} /></Link>
+          <nav className="flex items-center gap-1 text-sm sm:gap-2">
+            <Link href="/marketplace" className="rounded-lg px-3 py-2 font-medium text-soft hover:text-white">Marketplace</Link>
+            <Link href="/#plans" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white sm:block">Plans</Link>
+            {session ? (
+              <Link href={session.role === 'ADMIN' ? '/admin' : '/dashboard'} className="btn btn-primary btn-sm">Dashboard</Link>
+            ) : (
+              <>
+                <Link href="/login" className="rounded-lg px-3 py-2 font-medium text-soft hover:text-white">Log in</Link>
+                <Link href="/signup" className="btn btn-primary btn-sm">Start selling</Link>
+              </>
+            )}
+          </nav>
+        </div>
+      </header>
+      <div className="flex-1">{children}</div>
+      <footer className="border-t border-line py-8 text-sm text-muted">
+        <div className="container-x flex flex-wrap items-center justify-between gap-4">
+          <span>© {new Date().getFullYear()} {s.name}</span>
+          <div className="flex flex-wrap gap-4">
+            {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="hover:text-white">WhatsApp</a>}
+            {tg && <a href={tg} target="_blank" rel="noopener noreferrer" className="hover:text-white">Telegram</a>}
+            {s.supportEmail && <a href={`mailto:${s.supportEmail}`} className="hover:text-white">{s.supportEmail}</a>}
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

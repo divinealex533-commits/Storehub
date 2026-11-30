@@ -1,0 +1,431 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// All money is stored in kobo (₦1 = 100 kobo) to avoid rounding errors.
+
+enum Role {
+  USER
+  ADMIN
+}
+
+/// The three seller plans. Prices are set in Admin → Settings (defaults ₦15,000 / ₦40,000 / ₦120,000).
+enum Plan {
+  /// Monthly: basic store
+  STARTER
+  /// 3 months: full storefront, customer wallets, referrals
+  STANDARD
+  /// Yearly: everything + custom theme, coupons, analytics, reseller API, featured placement
+  PRO
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CredentialStatus {
+  AVAILABLE
+  /// Held for a checkout waiting for payment approval
+  RESERVED
+  SOLD
+}
+
+enum CheckoutStatus {
+  AWAITING_PAYMENT
+  UNDER_REVIEW
+  COMPLETED
+  REJECTED
+  EXPIRED
+}
+
+enum DomainChoice {
+  /// Store lives at <site>/s/<slug>
+  SITE
+  /// Seller wants their own domain; the admin buys and connects it
+  OWN
+}
+
+enum DomainStatus {
+  REQUESTED
+  PURCHASED
+  CONNECTED
+  CANCELLED
+}
+
+enum WalletTxType {
+  DEPOSIT
+  PURCHASE
+  REFUND
+  ADJUSTMENT
+  REFERRAL
+}
+
+/// A seller or the admin (platform accounts). Store customers are in Customer.
+model User {
+  id             String        @id @default(cuid())
+  name           String
+  email          String        @unique
+  phone          String        @default("")
+  passwordHash   String
+  role           Role          @default(USER)
+  banned         Boolean       @default(false)
+  /// Raised on password change / "log out everywhere": older cookies stop working
+  sessionVersion Int           @default(0)
+  failedLogins   Int           @default(0)
+  lockedUntil    DateTime?
+  store          Store?
+  messages       ChatMessage[]
+  createdAt      DateTime      @default(now())
+
+  @@index([createdAt])
+}
+
+/// One seller's store. Live while activeUntil is in the future and it isn't suspended.
+model Store {
+  id            String        @id @default(cuid())
+  ownerId       String        @unique
+  owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name          String
+  /// Link on the site: /s/<slug>
+  slug          String        @unique
+  bio           String        @default("")
+  plan          Plan?
+  activeUntil   DateTime?
+  suspended     Boolean       @default(false)
+  /// Set by the admin: shows first on the main marketplace (Pro stores are featured automatically)
+  featured      Boolean       @default(false)
+  domainChoice  DomainChoice  @default(SITE)
+  /// e.g. "shop.example.com" once the admin has connected it
+  customDomain  String?       @unique
+  /// Where this store's customers send money
+  bankName      String        @default("")
+  accountName   String        @default("")
+  accountNumber String        @default("")
+  whatsapp      String        @default("")
+  telegram      String        @default("")
+  /// Standard & Pro: referral bonus = this % of a friend's first deposit, for deposits of minDeposit+ (kobo)
+  referralPercent    Int      @default(5)
+  referralMinDeposit Int      @default(100000)
+  /// Pro theme
+  accentColor   String        @default("#2563EB")
+  tagline       String        @default("")
+  announcement  String        @default("")
+  logoAt        DateTime?
+  logo          StoreLogo?
+  listings      Listing[]
+  credentials   Credential[]
+  customers     Customer[]
+  orders        Order[]
+  checkouts     Checkout[]
+  deposits      Deposit[]
+  walletTxs     WalletTx[]
+  coupons       Coupon[]
+  apiKeys       StoreApiKey[]
+  subscriptions Subscription[]
+  domainRequests DomainRequest[]
+  createdAt     DateTime      @default(now())
+
+  @@index([activeUntil])
+}
+
+model StoreLogo {
+  storeId String @id
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  data    Bytes
+  type    String
+}
+
+/// A bank account sellers pay their subscription into. Managed in Admin → Bank accounts.
+model BankAccount {
+  id            String         @id @default(cuid())
+  bankName      String
+  accountName   String
+  accountNumber String
+  active        Boolean        @default(true)
+  subscriptions Subscription[]
+  createdAt     DateTime       @default(now())
+}
+
+/// A seller's plan payment (bank transfer + receipt). Approving it opens/extends the store.
+model Subscription {
+  id            String       @id @default(cuid())
+  storeId       String
+  store         Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  plan          Plan
+  amount        Int
+  days          Int
+  bankAccountId String?
+  bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
+  senderName    String
+  proof         Bytes
+  proofType     String
+  status        ReviewStatus @default(PENDING)
+  reviewNote    String       @default("")
+  reviewedAt    DateTime?
+  /// Filled when approved
+  periodStart   DateTime?
+  periodEnd     DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@index([status, createdAt])
+  @@index([storeId, createdAt])
+}
+
+/// A seller asks for their own domain. The admin buys it, then connects it to the store.
+model DomainRequest {
+  id        String       @id @default(cuid())
+  storeId   String
+  store     Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  /// The name the seller wants, e.g. "bestlogs.com"
+  domain    String
+  note      String       @default("")
+  status    DomainStatus @default(REQUESTED)
+  adminNote String       @default("")
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([status, createdAt])
+}
+
+/// A category customers browse by (shared by all stores), managed in Admin → Categories.
+model Category {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  emoji     String    @default("")
+  order     Int       @default(0)
+  listings  Listing[]
+  createdAt DateTime  @default(now())
+}
+
+/// A product in a store, e.g. "Instagram 5K fashion page". Stock = its AVAILABLE credentials.
+model Listing {
+  id          String       @id @default(cuid())
+  storeId     String
+  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  platform    String
+  title       String
+  description String       @default("")
+  price       Int
+  active      Boolean      @default(true)
+  /// The admin can hide any product from the whole site
+  hiddenByAdmin Boolean    @default(false)
+  imageAt     DateTime?
+  image       ListingImage?
+  credentials Credential[]
+  orders      Order[]
+  checkouts   Checkout[]
+  createdAt   DateTime     @default(now())
+
+  @@index([storeId])
+  @@index([categoryId])
+}
+
+model ListingImage {
+  listingId String  @id
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  data      Bytes
+  type      String
+}
+
+/// One login in the logs pool. Password and notes are AES-256-GCM encrypted.
+model Credential {
+  id         String           @id @default(cuid())
+  storeId    String
+  store      Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  listingId  String
+  listing    Listing          @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  login      String
+  /// Optional public link or number customers see before buying
+  previewUrl String?
+  secretEnc  String
+  status     CredentialStatus @default(AVAILABLE)
+  checkoutId String?
+  checkout   Checkout?        @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
+  order      Order?
+  createdAt  DateTime         @default(now())
+
+  @@index([listingId, status])
+  @@index([storeId, status])
+}
+
+/// A store's customer. Each store has its own customers (the "users pool").
+model Customer {
+  id             String        @id @default(cuid())
+  storeId        String
+  store          Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  name           String
+  email          String
+  passwordHash   String
+  /// Wallet (Standard & Pro stores), kobo
+  balance        Int           @default(0)
+  referralCode   String        @unique
+  referredById   String?
+  referredBy     Customer?     @relation("Referrals", fields: [referredById], references: [id])
+  referrals      Customer[]    @relation("Referrals")
+  referralPaid   Boolean       @default(false)
+  banned         Boolean       @default(false)
+  sessionVersion Int           @default(0)
+  failedLogins   Int           @default(0)
+  lockedUntil    DateTime?
+  orders         Order[]
+  checkouts      Checkout[]
+  deposits       Deposit[]
+  walletTxs      WalletTx[]
+  apiKeys        StoreApiKey[]
+  createdAt      DateTime      @default(now())
+
+  @@unique([storeId, email])
+  @@index([storeId, createdAt])
+}
+
+model Order {
+  id           String     @id @default(cuid())
+  storeId      String
+  store        Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerId   String
+  customer     Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  listingId    String
+  listing      Listing    @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  credentialId String     @unique
+  credential   Credential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  amount       Int
+  checkoutId   String?
+  checkout     Checkout?  @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
+  /// "web" or "api" (Pro reseller API)
+  source       String     @default("web")
+  createdAt    DateTime   @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([customerId, createdAt])
+}
+
+/// Monthly (Starter) stores: the customer pays one order by bank transfer and uploads a receipt.
+/// The logins are RESERVED until the seller approves (then SOLD) or the checkout ends.
+model Checkout {
+  id           String         @id @default(cuid())
+  /// Short code the customer puts in the transfer narration
+  reference    String         @unique
+  storeId      String
+  store        Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerId   String
+  customer     Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  listingId    String
+  listing      Listing        @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  quantity     Int
+  unitPrice    Int
+  amount       Int
+  status       CheckoutStatus @default(AWAITING_PAYMENT)
+  senderName   String?
+  proof        Bytes?
+  proofType    String?
+  rejectReason String         @default("")
+  expiresAt    DateTime
+  paidAt       DateTime?
+  reviewedAt   DateTime?
+  credentials  Credential[]
+  orders       Order[]
+  createdAt    DateTime       @default(now())
+
+  @@index([storeId, status, createdAt])
+  @@index([customerId, createdAt])
+}
+
+/// Standard & Pro stores: a customer's wallet top-up claim with a receipt. The seller approves it.
+model Deposit {
+  id             String       @id @default(cuid())
+  storeId        String
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerId     String
+  customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amount         Int
+  approvedAmount Int?
+  senderName     String
+  proof          Bytes
+  proofType      String
+  status         ReviewStatus @default(PENDING)
+  reviewNote     String       @default("")
+  reviewedAt     DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([storeId, status, createdAt])
+  @@index([customerId, createdAt])
+}
+
+model WalletTx {
+  id          String       @id @default(cuid())
+  storeId     String
+  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerId  String
+  customer    Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  type        WalletTxType
+  /// Positive = money in, negative = money out (kobo)
+  amount      Int
+  description String
+  createdAt   DateTime     @default(now())
+
+  @@index([customerId, createdAt])
+  @@index([storeId, createdAt])
+}
+
+/// Pro stores: discount codes
+model Coupon {
+  id        String    @id @default(cuid())
+  storeId   String
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  code      String
+  percent   Int
+  /// 0 = unlimited
+  maxUses   Int       @default(0)
+  uses      Int       @default(0)
+  active    Boolean   @default(true)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([storeId, code])
+}
+
+/// Pro stores: a customer's reseller API key. Only a SHA-256 hash is stored.
+model StoreApiKey {
+  id         String    @id @default(cuid())
+  storeId    String
+  store      Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  prefix     String
+  keyHash    String    @unique
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([storeId])
+}
+
+/// Sellers' chat. room = "general" (all sellers) or "dm:<userA>:<userB>" (private, ids sorted).
+model ChatMessage {
+  id        String    @id @default(cuid())
+  room      String
+  senderId  String
+  sender    User      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([room, createdAt])
+}
+
+/// Site settings edited in Admin → Settings (stored as JSON).
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

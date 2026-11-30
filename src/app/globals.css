@@ -1,0 +1,231 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --font-inter: 'Inter';
+  --font-display: 'Space Grotesk';
+  /* Dark theme (default). Values are "R G B" so Tailwind opacity modifiers work. */
+  --c-white: 255 255 255;
+  --c-ink: 11 16 32;
+  --c-panel: 18 24 51;
+  --c-panel2: 15 20 41;
+  --c-line: 30 37 64;
+  --c-line2: 46 54 88;
+  --c-text: 231 233 243;
+  --c-soft: 199 203 221;
+  --c-muted: 163 169 194;
+  --c-placeholder: 126 133 163;
+  --c-accent-text: 147 187 253;
+  --c-success: 110 231 183;
+  --c-warn: 252 211 77;
+  --c-danger: 252 165 181;
+}
+
+/* Light theme: customers switch with the sun/moon button (saved on their device). */
+html.light {
+  color-scheme: light;
+  --c-white: 17 20 39; /* "white" text becomes near-black on light backgrounds */
+  --c-ink: 245 246 251;
+  --c-panel: 255 255 255;
+  --c-panel2: 240 242 248;
+  --c-line: 226 229 239;
+  --c-line2: 205 210 226;
+  --c-text: 30 34 56;
+  --c-soft: 58 64 92;
+  --c-muted: 90 97 126;
+  --c-placeholder: 124 131 158;
+  --c-accent-text: 29 78 216;
+  --c-success: 4 120 87;
+  --c-warn: 161 98 7;
+  --c-danger: 190 18 60;
+}
+
+/* Areas that stay coloured in light mode (purple buttons, brand tiles, code): keep their text white. */
+html.light :is(.bg-accent, .btn-primary, .bg-whatsapp, .theme-fixed, [class~='from-accent'], [class~='from-[#0E7C4A]'], [class~='from-[#B45309]'], [class~='bg-[#229ED9]'], [class~='bg-[#25D366]'], [class~='bg-[#EC4899]'], [class~='bg-[#3B82F6]'], [class~='bg-[#070B17]'], [class~='bg-black/70']) {
+  --c-white: 255 255 255;
+}
+
+/* Dark tinted boxes get light tints */
+html.light .bg-\[\#0F3B2C\], html.light .alert-ok { background-color: #DCFCE7; }
+html.light .bg-\[\#3D2E0A\] { background-color: #FEF3C7; }
+html.light .bg-\[\#3A1520\], html.light .alert-error, html.light .btn-danger:hover { background-color: #FFE4E6; }
+html.light .bg-\[\#10294A\] { background-color: #DBEAFE; }
+html.light .bg-\[\#3A1530\] { background-color: #FCE7F3; }
+html.light .border-\[\#5B2333\], html.light .btn-danger { border-color: #FECDD3; }
+html.light .text-\[\#7DB8FF\] { color: #1D4ED8; }
+html.light .text-\[\#F9A8D4\] { color: #BE185D; }
+html.light .text-\[\#4ADE80\] { color: #15803D; }
+html.light .from-\[\#2A1F6B\]:not(.theme-fixed *, .theme-fixed) { --tw-gradient-from: #EDE9FE var(--tw-gradient-from-position); }
+html.light .from-\[\#1B1747\] { --tw-gradient-from: #F1EEFF var(--tw-gradient-from-position); }
+html.light .from-\[\#151B3A\] { --tw-gradient-from: #FFFFFF var(--tw-gradient-from-position); }
+html.light .from-\[\#2A3060\] { --tw-gradient-from: #C9BFFF var(--tw-gradient-from-position); }
+html.light .to-\[\#4A5290\] { --tw-gradient-to: #E4DEFF var(--tw-gradient-to-position); }
+html.light .text-gradient { background-image: linear-gradient(100deg, #1E1B4B 10%, #4C35C9 50%, #7C5CFF 85%); }
+html.light .auth-glow {
+  background:
+    radial-gradient(640px circle at 12% 8%, rgba(98, 70, 234, 0.16), transparent 60%),
+    radial-gradient(520px circle at 92% 85%, rgba(14, 124, 74, 0.1), transparent 60%);
+}
+html.light .auth-grid {
+  background-image:
+    linear-gradient(rgba(17, 20, 39, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(17, 20, 39, 0.05) 1px, transparent 1px);
+}
+html.light [class*='shadow-black'] { --tw-shadow-color: rgb(30 34 56 / 0.12); }
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-ink text-text antialiased;
+  /* Safety net: nothing may make the page wider than the screen */
+  overflow-x: clip;
+}
+
+@keyframes heroProgress {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Product card: a light sweep crosses the image on hover */
+.shine-sweep {
+  transform: translateX(0) skewX(-12deg);
+  transition: transform 0.9s ease;
+}
+.card-shine:hover .shine-sweep {
+  transform: translateX(520%) skewX(-12deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shine-sweep { display: none; }
+}
+
+/* Gradient headline text */
+.text-gradient {
+  background: linear-gradient(100deg, #ffffff 10%, #c9beff 45%, #8b72ff 75%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Fade the edges of horizontally scrolling strips */
+.fade-x {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-float,
+  .animate-pulse-dot {
+    animation: none !important;
+  }
+}
+
+/* Soft brand glow + faint grid behind the login / sign-up pages */
+.auth-glow {
+  background:
+    radial-gradient(640px circle at 12% 8%, rgba(98, 70, 234, 0.32), transparent 60%),
+    radial-gradient(520px circle at 92% 85%, rgba(14, 124, 74, 0.2), transparent 60%);
+}
+.auth-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse at 30% 30%, black 20%, transparent 70%);
+  mask-image: radial-gradient(ellipse at 30% 30%, black 20%, transparent 70%);
+}
+
+@layer components {
+  .input-with-icon {
+    @apply pl-11;
+  }
+  .container-x {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-6;
+  }
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[15px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primary {
+    @apply bg-accent text-white hover:bg-accent-hover;
+  }
+  .btn-ghost {
+    @apply border border-line2 text-text hover:bg-panel;
+  }
+  .btn-danger {
+    @apply border border-[#5B2333] text-danger hover:bg-[#3A1520];
+  }
+  .btn-sm {
+    @apply min-h-[36px] rounded-lg px-3 py-1.5 text-sm;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line2 bg-panel2 px-4 py-3 text-base text-text placeholder:text-placeholder focus:border-accent-text focus:outline-none focus:ring-2 focus:ring-accent/40;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-soft;
+  }
+  .card {
+    @apply rounded-2xl border border-line bg-panel;
+  }
+  .eyebrow {
+    @apply text-sm font-semibold uppercase tracking-[0.08em] text-accent-text;
+  }
+  .h-section {
+    @apply font-display text-[clamp(30px,4vw,44px)] font-bold leading-tight text-white;
+  }
+  .alert-error {
+    @apply rounded-xl bg-[#3A1520] px-4 py-3 text-sm text-danger;
+  }
+  .alert-ok {
+    @apply rounded-xl bg-[#0F3B2C] px-4 py-3 text-sm text-success;
+  }
+  .badge {
+    @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium;
+  }
+  .table-wrap {
+    /* relative: keeps hidden screen-reader labels inside the scroll box (otherwise phones zoom out) */
+    @apply relative overflow-x-auto rounded-xl border border-line;
+  }
+  .data-table {
+    @apply w-full min-w-[640px] border-collapse text-sm;
+  }
+  .data-table th {
+    @apply bg-panel2 px-4 py-3 text-left font-semibold text-muted;
+  }
+  .data-table td {
+    @apply border-t border-line px-4 py-3 align-middle;
+  }
+}
+
+/* Full-colour emoji icons (Apple / Windows / Android) */
+.emoji { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+
+/* Homepage: soft moving colour blobs behind the hero */
+@keyframes blobMove {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(30px, -20px) scale(1.08); }
+}
+.hero-blob { animation: blobMove 14s ease-in-out infinite; filter: blur(60px); }
+
+/* Card with a glowing gradient edge */
+.glow-card { position: relative; }
+.glow-card::before {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(139, 115, 255, 0.7), rgba(139, 115, 255, 0) 40%, rgba(110, 231, 183, 0) 60%, rgba(110, 231, 183, 0.5));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-blob { animation: none !important; }
+}
+
+/* A long word or link inside a grid item can never push the page wider than the screen */
+.grid > * { min-width: 0; }
