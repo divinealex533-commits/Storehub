@@ -133,7 +133,7 @@ export default async function DevelopersPage() {
       <section className="space-y-3">
         <h2 className="font-display text-xl font-bold text-white">JavaScript example</h2>
         <Code>{`const API = '${base}';
-const headers = { Authorization: 'Bearer ' + process.env.STOREHUB_KEY, 'Content-Type': 'application/json' };
+const headers = { Authorization: 'Bearer ' + process.env.MARKETPLACE_API_KEY, 'Content-Type': 'application/json' };
 
 // Never call the API from the browser: keep your key on your server.
 const { products } = await fetch(API + '/products?in_stock=1', { headers }).then((r) => r.json());

@@ -1,4 +1,4 @@
-# StoreHub — seller-subscription marketplace
+# Resellers Marketplace — seller-subscription marketplace
 
 Sellers pay a plan, get their own store with a dashboard, logs pool, listing pool and users pool,
 appear on the main marketplace, and chat with other sellers. You (the admin) oversee everything.

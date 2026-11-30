@@ -27,7 +27,7 @@ export type SiteSettings = {
 };
 
 export const DEFAULT_SETTINGS: SiteSettings = {
-  name: process.env.SITE_NAME || 'StoreHub',
+  name: process.env.SITE_NAME || 'Resellers Marketplace',
   tagline: 'Open your own logs store in minutes.',
   whatsapp: '',
   telegram: '',

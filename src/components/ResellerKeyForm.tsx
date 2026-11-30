@@ -16,7 +16,7 @@ export default function ResellerKeyForm() {
         </div>
         <div>
           <label htmlFor="key-purpose" className="label">What will you use it for?</label>
-          <input id="key-purpose" name="purpose" required placeholder="mylogs.com resells StoreHub products" className="input" />
+          <input id="key-purpose" name="purpose" required placeholder="mylogs.com resells Resellers Marketplace products" className="input" />
         </div>
       </div>
       <SubmitButton pending={pending} pendingText="Creating…">Request API key</SubmitButton>
