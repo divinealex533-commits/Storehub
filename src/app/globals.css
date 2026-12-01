@@ -229,3 +229,63 @@ body {
 
 /* A long word or link inside a grid item can never push the page wider than the screen */
 .grid > * { min-width: 0; }
+
+/* ── Store websites: per-plan looks ───────────────────── */
+.store-scope {
+  --sa: #7c3aed;
+}
+.store-scope .btn-primary {
+  background: var(--sa);
+}
+.store-scope .btn-primary:hover {
+  filter: brightness(1.1);
+}
+.store-scope .text-store {
+  color: var(--sa);
+}
+.store-scope .bg-store {
+  background: var(--sa);
+}
+.store-glow {
+  background: radial-gradient(800px circle at 10% -10%, color-mix(in srgb, var(--sa) 45%, transparent), transparent 60%),
+    radial-gradient(700px circle at 100% 0%, color-mix(in srgb, var(--sa) 25%, transparent), transparent 55%);
+}
+/* Yearly: Neon */
+.store-scope[data-style='neon'] .store-bg {
+  background-image: linear-gradient(color-mix(in srgb, var(--sa) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--sa) 12%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: linear-gradient(to bottom, black, transparent 70%);
+}
+.store-scope[data-style='neon'] .card {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sa) 35%, transparent), 0 18px 50px -28px var(--sa);
+}
+.store-scope[data-style='neon'] .card:hover {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sa) 70%, transparent), 0 18px 60px -20px var(--sa);
+}
+/* Yearly: Glass */
+.store-scope[data-style='glass'] .store-bg {
+  background: radial-gradient(520px circle at 85% 12%, color-mix(in srgb, var(--sa) 40%, transparent), transparent 60%),
+    radial-gradient(480px circle at 8% 60%, color-mix(in srgb, var(--sa) 28%, transparent), transparent 60%),
+    radial-gradient(420px circle at 60% 100%, rgba(249, 115, 22, 0.18), transparent 60%);
+}
+.store-scope[data-style='glass'] .card {
+  background: rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+/* Yearly: Aurora */
+.store-scope[data-style='aurora'] .store-bg {
+  background: radial-gradient(900px circle at 50% -20%, color-mix(in srgb, var(--sa) 35%, transparent), transparent 60%);
+}
+.store-ticker-dot {
+  animation: storePulse 1.6s ease-in-out infinite;
+}
+@keyframes storePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .store-ticker-dot { animation: none; }
+}

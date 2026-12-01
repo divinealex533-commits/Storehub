@@ -12,16 +12,19 @@ export const dynamic = 'force-dynamic';
 
 /** Which plan includes each feature (for the comparison table). */
 const COMPARE: { label: string; plans: [boolean, boolean, boolean] }[] = [
-  { label: 'Your own store page & seller dashboard', plans: [true, true, true] },
+  { label: 'Your own store website & seller dashboard', plans: [true, true, true] },
   { label: 'Listing pool, logs pool & users pool', plans: [true, true, true] },
   { label: 'Flutterwave & Paystack checkout', plans: [true, true, true] },
   { label: 'Earnings balance & withdrawals', plans: [true, true, true] },
   { label: 'Your own domain (we set it up)', plans: [true, true, true] },
   { label: 'Sellers chat & reviews', plans: [true, true, true] },
-  { label: 'Full storefront: hero, search, categories', plans: [false, true, true] },
+  { label: 'Upgraded website: live stats, sorting, new arrivals, reviews', plans: [false, true, true] },
+  { label: 'App-style phone menu for your shoppers', plans: [false, true, true] },
   { label: 'Customer wallets: buy in one tap', plans: [false, true, true] },
   { label: 'Referral system', plans: [false, true, true] },
-  { label: 'Custom theme: logo, colours, banner', plans: [false, false, true] },
+  { label: 'Premium branded website: logo, colour, 3 styles', plans: [false, false, true] },
+  { label: 'Live sales ticker, best-seller ranks, category tiles', plans: [false, false, true] },
+  { label: 'No “Powered by” in your store footer', plans: [false, false, true] },
   { label: 'Coupon codes', plans: [false, false, true] },
   { label: 'Sales analytics', plans: [false, false, true] },
   { label: 'Reseller API for your customers', plans: [false, false, true] },

@@ -10,6 +10,7 @@ import { buy, submitReview } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import ListingThumb from '@/components/ListingThumb';
 import PayMethods from '@/components/PayMethods';
+import ProductCard from '@/components/ProductCard';
 import Stars from '@/components/Stars';
 import StoreFields from '@/components/StoreFields';
 
@@ -34,6 +35,20 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     customer ? prisma.review.findUnique({ where: { customerId_listingId: { customerId: customer.id, listingId: listing.id } } }) : Promise.resolve(null),
   ]);
   const stock = listing._count.credentials;
+  // 3 Months & Yearly stores: "More from this store" (same category first)
+  const related = f.fullStorefront
+    ? (
+        await prisma.listing.findMany({
+          where: { storeId: store.id, active: true, hiddenByAdmin: false, id: { not: listing.id } },
+          orderBy: { createdAt: 'desc' },
+          take: 24,
+          include: { _count: { select: { credentials: { where: { status: 'AVAILABLE' } } } } },
+        })
+      )
+        .filter((l) => !store.hideSoldOut || l._count.credentials > 0)
+        .sort((a, b) => Number(b.categoryId === listing.categoryId) - Number(a.categoryId === listing.categoryId))
+        .slice(0, 4)
+    : [];
 
   return (
     <div className="container-x py-8">
@@ -143,6 +158,16 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <Link href={`${base}/account?tab=help`} className="block text-center text-xs text-muted hover:text-danger">Problem with this store? Report it</Link>
         </aside>
       </div>
+      {related.length > 0 && (
+        <section className="mt-14">
+          <h2 className="mb-5 font-display text-2xl font-bold text-white">More from {store.name}</h2>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            {related.map((l) => (
+              <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={l._count.credentials} accent={f.theme ? store.accentColor : undefined} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

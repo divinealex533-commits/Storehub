@@ -128,6 +128,8 @@ model Store {
   referralMinDeposit Int      @default(100000)
   /// Pro theme
   accentColor   String        @default("#2563EB")
+  /// Yearly stores: the look of their website (aurora, neon or glass)
+  themeStyle    String        @default("aurora")
   tagline       String        @default("")
   announcement  String        @default("")
   logoAt        DateTime?

@@ -17,6 +17,7 @@ import { BuyError } from '@/lib/purchase';
 import { settleReportFee } from '@/lib/reports';
 import { getSettings } from '@/lib/settings';
 import { cleanDomain } from '@/lib/store';
+import { themeStyleOf } from '@/lib/storeTier';
 import { logActivity } from '@/lib/activity';
 import type { FormState } from './types';
 
@@ -190,6 +191,7 @@ export async function saveTheme(_: FormState, fd: FormData): Promise<FormState> 
       where: { id: s.store.id },
       data: {
         accentColor: accent,
+        themeStyle: themeStyleOf(String(fd.get('themeStyle') ?? '')),
         tagline: String(fd.get('tagline') ?? '').trim().slice(0, 120),
         announcement: String(fd.get('announcement') ?? '').trim().slice(0, 200),
         ...(img.image ? { logoAt: new Date() } : remove ? { logoAt: null } : {}),

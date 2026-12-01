@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes } from 'react';
+import { THEME_STYLES, themeStyleOf } from '@/lib/storeTier';
 import { requireSeller } from '@/lib/auth';
 import { features, hasPlan } from '@/lib/plans';
 import { saveStoreSettings, saveTheme } from '@/app/actions/seller';
@@ -69,7 +70,7 @@ export default async function StoreSettingsPage() {
       {f.theme ? (
         <section className="card p-6">
           <h2 className="mb-1 text-lg font-semibold text-white">Theme</h2>
-          <p className="mb-4 text-sm text-muted">Your logo, brand colour, banner and announcement bar.</p>
+          <p className="mb-4 text-sm text-muted">Your logo, brand colour, website style, headline and announcement bar.</p>
           <ActionForm action={saveTheme} submit="Save theme" compress="logo">
             <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
               <div>
@@ -78,7 +79,18 @@ export default async function StoreSettingsPage() {
               </div>
               {field('tagline', 'Banner headline', store.tagline, { maxLength: 120, placeholder: 'Fresh logs delivered instantly' })}
             </div>
-            {field('announcement', 'Announcement bar (optional)', store.announcement, { maxLength: 200, placeholder: '20% off all Instagram logs this week!' })}
+            <fieldset>
+              <legend className="label">Website style</legend>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {Object.entries(THEME_STYLES).map(([key, t]) => (
+                  <label key={key} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line2 p-3 has-[:checked]:border-accent has-[:checked]:bg-accent/10">
+                    <input type="radio" name="themeStyle" value={key} defaultChecked={themeStyleOf(store.themeStyle) === key} className="mt-1 accent-accent" />
+                    <span><span className="block font-semibold text-white">{t.name}</span><span className="text-xs text-muted">{t.hint}</span></span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {field('announcement', 'Scrolling announcement bar (optional)', store.announcement, { maxLength: 200, placeholder: '20% off all Instagram logs this week!' })}
             <div>
               <label htmlFor="logo" className="label">Logo</label>
               <div className="flex items-center gap-4">
