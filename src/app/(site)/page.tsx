@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import CategoryIcon from '@/components/CategoryIcon';
 import { Check, Minus } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { listingCardInclude, publicListingWhere } from '@/lib/marketplace';
@@ -88,7 +89,7 @@ function DashboardPreview() {
 
 export default async function Home() {
   const s = await getSettings();
-  const [products, storeCount, productCount, stock, sold] = await Promise.all([
+  const [products, storeCount, productCount, stock, sold, categories] = await Promise.all([
     prisma.listing.findMany({
       where: publicListingWhere(),
       include: listingCardInclude,
@@ -99,7 +100,10 @@ export default async function Home() {
     prisma.listing.count({ where: publicListingWhere() }),
     prisma.credential.count({ where: { status: 'AVAILABLE', listing: publicListingWhere() } }),
     prisma.order.count(),
+    prisma.category.findMany({ orderBy: [{ order: 'asc' }, { name: 'asc' }], select: { id: true, name: true, emoji: true, iconAt: true } }),
   ]);
+  // The strip shows the admin's categories (with their uploaded icons); the built-in list is only a fallback.
+  const chips = categories.length ? categories : PLATFORMS.map(([emoji, name]) => ({ id: name, name, emoji, iconAt: null }));
   const calcPlans = PLAN_ORDER.map((p) => ({ key: p, name: PLANS[p].name, months: Math.round(PLANS[p].days / 30), price: s.prices[p] }));
   const monthlyOfYearly = Math.round(s.prices.PRO / 12);
   const live = storeCount > 0;
@@ -147,9 +151,10 @@ export default async function Home() {
       {/* ── Platforms marquee ──────────────── */}
       <section aria-label="What sellers sell" className="fade-x overflow-hidden border-t border-line py-5">
         <div className="flex w-max animate-marquee gap-3">
-          {[...PLATFORMS, ...PLATFORMS].map((p, i) => (
+          {[...chips, ...chips].map((c, i) => (
             <span key={i} className="flex items-center gap-2 rounded-full border border-line2 bg-panel/60 px-4 py-2 text-sm text-soft">
-              <span className="emoji" aria-hidden="true">{p[0]}</span>{p[1]}
+              <CategoryIcon id={c.id} iconAt={c.iconAt} emoji={c.emoji} />
+              {c.name}
             </span>
           ))}
         </div>

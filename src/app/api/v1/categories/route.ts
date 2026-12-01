@@ -13,5 +13,5 @@ export async function GET(req: NextRequest) {
     orderBy: [{ order: 'asc' }, { name: 'asc' }],
     include: { _count: { select: { listings: { where: publicListingWhere() } } } },
   });
-  return apiOk({ categories: cats.map((c) => ({ id: c.id, name: c.name, emoji: c.emoji, products: c._count.listings })) });
+  return apiOk({ categories: cats.map((c) => ({ id: c.id, name: c.name, emoji: c.emoji, icon: c.iconAt ? `${process.env.SITE_URL ?? ''}/api/categories/${c.id}/icon?v=${c.iconAt.getTime()}` : null, products: c._count.listings })) });
 }

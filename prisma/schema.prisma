@@ -233,6 +233,9 @@ model Category {
   id        String    @id @default(cuid())
   name      String    @unique
   emoji     String    @default("")
+  /// Set when the admin uploads an icon image (shown instead of the emoji)
+  iconAt    DateTime?
+  icon      CategoryIcon?
   order     Int       @default(0)
   listings  Listing[]
   createdAt DateTime  @default(now())
@@ -262,6 +265,14 @@ model Listing {
 
   @@index([storeId])
   @@index([categoryId])
+}
+
+/// A category's icon image (uploaded by the admin in Admin → Categories).
+model CategoryIcon {
+  categoryId String   @id
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  data       Bytes
+  type       String
 }
 
 model ListingImage {

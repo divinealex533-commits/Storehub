@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import CategoryIcon from '@/components/CategoryIcon';
 import { prisma } from '@/lib/db';
 import { listingCardInclude, publicListingWhere } from '@/lib/marketplace';
 import ProductCard from '@/components/ProductCard';
@@ -54,7 +55,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
         <Link href={qs({ cat: undefined, page: undefined })} className={pill(!sp.cat)}>All</Link>
         {categories.map((c) => (
           <Link key={c.id} href={qs({ cat: c.id, page: undefined })} className={pill(sp.cat === c.id)}>
-            {c.emoji && <span className="emoji mr-1">{c.emoji}</span>}{c.name}
+            <CategoryIcon id={c.id} iconAt={c.iconAt} emoji={c.emoji} size={18} className="mr-1.5 align-[-3px]" />{c.name}
           </Link>
         ))}
       </div>

@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, getSettings, type SiteSettings } from '@/lib/settings
 import { cleanDomain } from '@/lib/store';
 import { addDomainToVercel, vercelConfigured } from '@/lib/vercel';
 import { logActivity } from '@/lib/activity';
+import { readImage } from '@/lib/image';
 import { settleReportFee } from '@/lib/reports';
 import { extendStore } from '@/lib/subscription';
 import type { FormState } from './types';
@@ -221,13 +222,46 @@ export async function addCategory(_: FormState, fd: FormData): Promise<FormState
   await requireAdmin();
   const name = String(fd.get('name') ?? '').trim().slice(0, 40);
   if (name.length < 2) return { error: 'Enter a category name.' };
+  const icon = await readImage(fd.get('icon'), 500 * 1024);
+  if ('error' in icon) return { error: icon.error };
   try {
-    await prisma.category.create({ data: { name, emoji: String(fd.get('emoji') ?? '').trim().slice(0, 4), order: Number(fd.get('order')) || 0 } });
+    await prisma.category.create({
+      data: {
+        name,
+        emoji: String(fd.get('emoji') ?? '').trim().slice(0, 4),
+        order: Number(fd.get('order')) || 0,
+        ...(icon.image ? { iconAt: new Date(), icon: { create: icon.image } } : {}),
+      },
+    });
   } catch {
     return { error: 'That category already exists.' };
   }
   done();
   return { ok: `Category “${name}” added.` };
+}
+
+/** Upload (or replace) a category's icon image. */
+export async function setCategoryIcon(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(fd.get('id') ?? '');
+  const icon = await readImage(fd.get('icon'), 500 * 1024);
+  if ('error' in icon) return { error: icon.error };
+  if (!icon.image) return { error: 'Choose an image first.' };
+  const cat = await prisma.category.findUnique({ where: { id }, select: { id: true } });
+  if (!cat) return { error: 'Category not found.' };
+  await prisma.$transaction([
+    prisma.categoryIcon.upsert({ where: { categoryId: id }, create: { categoryId: id, ...icon.image }, update: icon.image }),
+    prisma.category.update({ where: { id }, data: { iconAt: new Date() } }),
+  ]);
+  done();
+  return { ok: 'Icon saved.' };
+}
+
+export async function removeCategoryIcon(fd: FormData) {
+  await requireAdmin();
+  const id = String(fd.get('id') ?? '');
+  await prisma.$transaction([prisma.categoryIcon.deleteMany({ where: { categoryId: id } }), prisma.category.updateMany({ where: { id }, data: { iconAt: null } })]);
+  done();
 }
 
 export async function deleteCategory(fd: FormData) {

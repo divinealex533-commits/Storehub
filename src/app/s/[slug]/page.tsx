@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import CategoryIcon from '@/components/CategoryIcon';
 import { prisma } from '@/lib/db';
 import { loadStore } from '@/lib/storePage';
 import ProductCard from '@/components/ProductCard';
@@ -88,7 +89,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
               <div className="fade-x flex gap-2 overflow-x-auto pb-1">
                 <Link href={link({ cat: undefined })} className={pill(!cat)}>All</Link>
                 {cats.map((c) => (
-                  <Link key={c.id} href={link({ cat: c.id })} className={pill(cat === c.id)}>{c.emoji && <span className="emoji mr-1">{c.emoji}</span>}{c.name}</Link>
+                  <Link key={c.id} href={link({ cat: c.id })} className={pill(cat === c.id)}><CategoryIcon id={c.id} iconAt={c.iconAt} emoji={c.emoji} size={18} className="mr-1.5 align-[-3px]" />{c.name}</Link>
                 ))}
               </div>
             )}
