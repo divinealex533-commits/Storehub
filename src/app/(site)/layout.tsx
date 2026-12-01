@@ -53,7 +53,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           </div>
         </div>
       </footer>
-      {wa && <FloatingContact number={s.whatsapp.replace(/\D/g, '')} link={whatsappLink(s.whatsapp, `Hello ${s.name}, I need help.`)!} siteName={s.name} />}
+      {wa && <FloatingContact link={whatsappLink(s.whatsapp, `Hello ${s.name}, I need help.`)!} />}
     </div>
   );
 }
