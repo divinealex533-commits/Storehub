@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
+import FloatingContact from '@/components/FloatingContact';
 import Logo from '@/components/Logo';
 import { getSession } from '@/lib/auth';
 import { getSettings, telegramLink, whatsappLink } from '@/lib/settings';
@@ -52,6 +53,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           </div>
         </div>
       </footer>
+      {wa && <FloatingContact number={s.whatsapp.replace(/\D/g, '')} link={whatsappLink(s.whatsapp, `Hello ${s.name}, I need help.`)!} siteName={s.name} />}
     </div>
   );
 }

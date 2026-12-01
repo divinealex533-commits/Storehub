@@ -35,7 +35,7 @@ export type SiteSettings = {
 export const DEFAULT_SETTINGS: SiteSettings = {
   name: process.env.SITE_NAME || 'Resellers Marketplace',
   tagline: 'Open your own logs store in minutes.',
-  whatsapp: '',
+  whatsapp: '09035206681',
   telegram: '',
   whatsappChannel: 'https://whatsapp.com/channel/0029VbE1thrJUM2fmdHs7P0z',
   supportEmail: '',
