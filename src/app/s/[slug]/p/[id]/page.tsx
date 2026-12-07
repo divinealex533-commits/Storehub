@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { stockOf } from '@/lib/stock';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { getCustomer } from '@/lib/customerAuth';
@@ -34,7 +35,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     customer ? prisma.order.count({ where: { customerId: customer.id, listingId: listing.id } }) : Promise.resolve(0),
     customer ? prisma.review.findUnique({ where: { customerId_listingId: { customerId: customer.id, listingId: listing.id } } }) : Promise.resolve(null),
   ]);
-  const stock = listing._count.credentials;
+  const stock = stockOf(listing);
   // 3 Months & Yearly stores: "More from this store" (same category first)
   const related = f.fullStorefront
     ? (
@@ -45,7 +46,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           include: { _count: { select: { credentials: { where: { status: 'AVAILABLE' } } } } },
         })
       )
-        .filter((l) => !store.hideSoldOut || l._count.credentials > 0)
+        .filter((l) => !store.hideSoldOut || stockOf(l) > 0)
         .sort((a, b) => Number(b.categoryId === listing.categoryId) - Number(a.categoryId === listing.categoryId))
         .slice(0, 4)
     : [];
@@ -163,7 +164,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <h2 className="mb-5 font-display text-2xl font-bold text-white">More from {store.name}</h2>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {related.map((l) => (
-              <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={l._count.credentials} accent={f.theme ? store.accentColor : undefined} />
+              <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={stockOf(l)} accent={f.theme ? store.accentColor : undefined} />
             ))}
           </div>
         </section>

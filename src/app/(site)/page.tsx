@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { stockOf } from '@/lib/stock';
 import CategoryIcon from '@/components/CategoryIcon';
 import { Check, Minus } from 'lucide-react';
 import { prisma } from '@/lib/db';
@@ -305,7 +306,7 @@ export default async function Home() {
           </div>
           <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
             {products.map((l) => (
-              <ProductCard key={l.id} href={`/s/${l.store.slug}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={l._count.credentials} storeName={l.store.name} pro={l.store.plan === 'PRO'} />
+              <ProductCard key={l.id} href={`/s/${l.store.slug}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={stockOf(l)} storeName={l.store.name} pro={l.store.plan === 'PRO'} />
             ))}
           </div>
         </section>

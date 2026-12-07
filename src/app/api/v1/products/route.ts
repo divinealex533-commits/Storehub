@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { stockOf } from '@/lib/stock';
 import { prisma } from '@/lib/db';
 import { publicListingWhere } from '@/lib/marketplace';
 import { apiOk, ngn, resellerAuth } from '@/lib/resellerApi';
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
     ...(sp.get('category') ? { categoryId: sp.get('category')! } : {}),
     ...(sp.get('store') ? { store: { slug: sp.get('store')! } } : {}),
     ...(q ? { OR: [{ title: { contains: q, mode: 'insensitive' } }, { platform: { contains: q, mode: 'insensitive' } }] } : {}),
-    ...(sp.get('in_stock') === '1' ? { credentials: { some: { status: 'AVAILABLE' } } } : {}),
+    ...(sp.get('in_stock') === '1' ? { AND: [{ OR: [{ credentials: { some: { status: 'AVAILABLE' } } }, { supplier: { not: null }, supplierStock: { gt: 0 } }] }] } : {}),
   });
   const [rows, total] = await Promise.all([
     prisma.listing.findMany({
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
       store: { name: l.store.name, slug: l.store.slug },
       price: ngn(l.price),
       currency: 'NGN',
-      stock: l._count.credentials,
+      stock: stockOf(l),
     })),
   });
 }

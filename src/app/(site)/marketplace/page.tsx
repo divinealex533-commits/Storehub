@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { stockOf } from '@/lib/stock';
 import CategoryIcon from '@/components/CategoryIcon';
 import { prisma } from '@/lib/db';
 import { listingCardInclude, publicListingWhere } from '@/lib/marketplace';
@@ -70,7 +71,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
               platform={l.platform}
               price={l.price}
               imageAt={l.imageAt}
-              stock={l._count.credentials}
+              stock={stockOf(l)}
               storeName={l.store.name}
               pro={l.store.plan === 'PRO'}
             />

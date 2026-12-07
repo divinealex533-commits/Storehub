@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { stockOf } from '@/lib/stock';
 import { prisma } from '@/lib/db';
 import { apiAuth, toNaira } from '@/lib/api';
 
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
       category: l.category?.name ?? null,
       description: l.description,
       price: toNaira(l.price),
-      stock: l._count.credentials,
+      stock: stockOf(l),
     })),
   });
 }

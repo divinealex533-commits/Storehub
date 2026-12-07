@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { stockOf } from '@/lib/stock';
 import type { ReactNode } from 'react';
 import { BadgeCheck, CreditCard, MessageCircle, PackageCheck, ShieldCheck, Sparkles, Star, Zap } from 'lucide-react';
 import type { Prisma } from '@prisma/client';
@@ -46,14 +47,14 @@ export default async function Storefront({ params, searchParams }: { params: Pro
   ]);
 
   // Sellers can hide sold-out products
-  const visible = store.hideSoldOut ? all.filter((l) => l._count.credentials > 0) : all;
+  const visible = store.hideSoldOut ? all.filter((l) => stockOf(l) > 0) : all;
   const ratingOf = (id: string) => {
     const r = ratings.find((x) => x.listingId === id);
     return r ? { avg: r._avg.rating ?? 0, count: r._count } : undefined;
   };
   const reviewCount = ratings.reduce((a, r) => a + r._count, 0);
   const avgRating = reviewCount ? ratings.reduce((a, r) => a + (r._avg.rating ?? 0) * r._count, 0) / reviewCount : 0;
-  const inStock = visible.reduce((a, l) => a + l._count.credentials, 0);
+  const inStock = visible.reduce((a, l) => a + stockOf(l), 0);
   const cats = Array.from(new Map(visible.filter((l) => l.category).map((l) => [l.category!.id, l.category!])).values()).sort((a, b) => a.order - b.order);
   const catCount = (id: string) => visible.filter((l) => l.categoryId === id).length;
   const isNew = (d: Date) => Date.now() - d.getTime() < NEW_DAYS * 86_400_000;
@@ -65,7 +66,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
     sort === 'price-asc' ? a.price - b.price : sort === 'price-desc' ? b.price - a.price : sort === 'popular' ? b._count.orders - a._count.orders : b.createdAt.getTime() - a.createdAt.getTime(),
   );
   const bestSellers = premium ? [...visible].filter((l) => l._count.orders > 0).sort((a, b) => b._count.orders - a._count.orders).slice(0, 4) : [];
-  const newArrivals = plus ? visible.filter((l) => l._count.credentials > 0).slice(0, 8) : [];
+  const newArrivals = plus ? visible.filter((l) => stockOf(l) > 0).slice(0, 8) : [];
 
   const card = (l: (typeof visible)[number], extra: { rank?: number } = {}) => (
     <ProductCard
@@ -76,7 +77,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
       platform={l.platform}
       price={l.price}
       imageAt={l.imageAt}
-      stock={l._count.credentials}
+      stock={stockOf(l)}
       accent={premium ? store.accentColor : undefined}
       rating={ratingOf(l.id)}
       tag={plus && isNew(l.createdAt) ? 'New' : undefined}

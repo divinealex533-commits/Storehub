@@ -28,6 +28,8 @@ export type SiteSettings = {
   minWithdrawal: number;
   /** How long after buying a customer can report a bad log (hours) */
   problemWindowHours: number;
+  /** Your profit on each supplier (YoungPG) product, in naira added to their price */
+  supplierMarkup: number;
   /** How long a seller has to replace or refund before the buyer can ask the admin (hours) */
   sellerReplyHours: number;
 };
@@ -48,6 +50,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   paystack: true,
   minWithdrawal: 1_000,
   problemWindowHours: 24,
+  supplierMarkup: 2_500,
   sellerReplyHours: 24,
 };
 

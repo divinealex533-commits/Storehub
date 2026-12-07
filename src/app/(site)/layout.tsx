@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { scheduleSupplierSync } from '@/lib/supplierAuto';
 import { MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import FloatingContact from '@/components/FloatingContact';
@@ -7,6 +8,7 @@ import { getSession } from '@/lib/auth';
 import { getSettings, telegramLink, whatsappLink } from '@/lib/settings';
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
+  scheduleSupplierSync();
   const [s, session] = await Promise.all([getSettings(), getSession()]);
   const wa = whatsappLink(s.whatsapp);
   const tg = telegramLink(s.telegram);

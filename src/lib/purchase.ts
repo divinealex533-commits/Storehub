@@ -5,7 +5,10 @@ import { getSettings } from './settings';
 
 type Tx = Prisma.TransactionClient;
 
-export class BuyError extends Error {}
+import { BuyError } from './errors';
+import { ensureSupplierStock } from './supplier';
+
+export { BuyError };
 
 /** The site's cut of one item (kobo), e.g. 10% of its price. */
 export async function commissionOn(unitPrice: number) {
@@ -96,6 +99,12 @@ export async function buyWithWallet(opts: {
   const { listing, percent, couponId, unit } = await priceFor(store, opts.listingId, quantity, opts.coupon);
   const total = unit * quantity;
   const commission = await commissionOn(unit);
+  if (listing.supplier) {
+    // Supplier product: check the money first, then buy it from the supplier
+    const c = await prisma.customer.findFirst({ where: { id: customerId, storeId: store.id }, select: { balance: true } });
+    if (!c || c.balance < total) throw new BuyError('Your wallet balance is too low. Top up first.');
+    await ensureSupplierStock(listing.id, quantity);
+  }
 
   return prisma.$transaction(async (tx) => {
     const paid = await tx.customer.updateMany({ where: { id: customerId, storeId: store.id, balance: { gte: total } }, data: { balance: { decrement: total } } });
@@ -125,6 +134,11 @@ export async function startCheckout(opts: { store: StoreState & { id: string }; 
   const { store, customerId, quantity } = opts;
   await releaseExpiredCheckouts(store.id);
   const { listing, percent, couponId, unit } = await priceFor(store, opts.listingId, quantity, opts.coupon);
+  if (listing.supplier) {
+    // Supplier products are bought from the supplier after payment, so nothing is held now
+    const have = await prisma.credential.count({ where: { listingId: listing.id, status: 'AVAILABLE' } });
+    if (have + listing.supplierStock < quantity) throw new BuyError(have + listing.supplierStock ? `Only ${have + listing.supplierStock} left in stock.` : 'Out of stock.');
+  }
   return prisma.$transaction(async (tx) => {
     const checkout = await tx.checkout.create({
       data: {
@@ -140,7 +154,7 @@ export async function startCheckout(opts: { store: StoreState & { id: string }; 
         expiresAt: new Date(Date.now() + 30 * 60 * 1000),
       },
     });
-    await takeCredentials(tx, listing.id, quantity, 'RESERVED', checkout.id);
+    if (!listing.supplier) await takeCredentials(tx, listing.id, quantity, 'RESERVED', checkout.id);
     return checkout;
   });
 }
@@ -150,9 +164,16 @@ export async function startCheckout(opts: { store: StoreState & { id: string }; 
  * If the reservation ran out and the stock is gone, the money goes to the customer's wallet instead.
  */
 export async function completeCheckout(checkoutId: string) {
-  const pre = await prisma.checkout.findUnique({ where: { id: checkoutId }, select: { unitPrice: true } });
+  const pre = await prisma.checkout.findUnique({
+    where: { id: checkoutId },
+    select: { unitPrice: true, quantity: true, status: true, listingId: true, listing: { select: { supplier: true } }, _count: { select: { credentials: { where: { status: 'RESERVED' } } } } },
+  });
   if (!pre) return 'missing' as const;
   const commission = await commissionOn(pre.unitPrice);
+  if (pre.listing.supplier && pre.status !== 'COMPLETED' && pre.status !== 'REFUNDED' && pre._count.credentials < pre.quantity) {
+    // Paid: now buy the supplier product. If the supplier can't sell, the step below refunds the wallet.
+    await ensureSupplierStock(pre.listingId, pre.quantity - pre._count.credentials).catch(() => undefined);
+  }
   return prisma.$transaction(async (tx) => {
     const c = await tx.checkout.findUnique({ where: { id: checkoutId }, include: { credentials: { select: { id: true, status: true } }, listing: { select: { title: true } } } });
     if (!c || c.status === 'COMPLETED' || c.status === 'REFUNDED') return 'done' as const;
@@ -229,6 +250,11 @@ export async function buyAsReseller(userId: string, listingId: string, quantity:
   const unit = listing.price;
   const total = unit * quantity;
   const commission = await commissionOn(unit);
+  if (listing.supplier) {
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { balance: true } });
+    if (!u || u.balance < total) throw new BuyError('Your API wallet balance is too low. Top up first.');
+    await ensureSupplierStock(listing.id, quantity);
+  }
 
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, name: true } });

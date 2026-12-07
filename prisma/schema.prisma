@@ -263,8 +263,15 @@ model Listing {
   orders      Order[]
   checkouts   Checkout[]
   reviews     Review[]
+  /// Products imported from a supplier's API (e.g. "ypg" = YoungPG). Bought from the supplier when a customer pays.
+  supplier      String?
+  supplierRef   String?
+  /// The supplier's price (kobo) and how many they have
+  supplierCost  Int        @default(0)
+  supplierStock Int        @default(0)
   createdAt   DateTime     @default(now())
 
+  @@unique([supplier, supplierRef])
   @@index([storeId])
   @@index([categoryId])
 }
@@ -301,6 +308,8 @@ model Credential {
   order      Order?
   /// Set when this log was given as a replacement for a bad one
   replacementFor OrderProblem? @relation("ProblemReplacement")
+  /// The supplier's order this account came from
+  supplierOrderId String?
   createdAt  DateTime         @default(now())
 
   @@index([listingId, status])

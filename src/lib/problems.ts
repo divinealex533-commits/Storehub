@@ -1,6 +1,7 @@
 import type { ProblemStatus } from '@prisma/client';
 import { prisma } from './db';
 import { BuyError, releaseExpiredCheckouts, takeCredentials } from './purchase';
+import { ensureSupplierStock } from './supplier';
 import { getSettings } from './settings';
 
 /**
@@ -60,6 +61,9 @@ export async function replaceProblem(problemId: string, by: 'seller' | 'admin', 
   const p0 = await prisma.orderProblem.findFirst({ where: { id: problemId, ...(storeId ? { storeId } : {}) }, select: { storeId: true } });
   if (!p0) throw new BuyError('Report not found.');
   await releaseExpiredCheckouts(p0.storeId);
+  const pre = await prisma.orderProblem.findUnique({ where: { id: problemId }, select: { order: { select: { listingId: true } } } });
+  // Supplier product: buy one more from the supplier to replace it
+  if (pre) await ensureSupplierStock(pre.order.listingId, 1).catch(() => undefined);
   return prisma.$transaction(async (tx) => {
     const p = await tx.orderProblem.findFirst({ where: { id: problemId, status: { in: UNRESOLVED } }, include: { order: { select: { listingId: true } } } });
     if (!p) throw new BuyError('This report is already closed.');

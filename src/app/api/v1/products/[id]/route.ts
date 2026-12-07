@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { stockOf } from '@/lib/stock';
 import { prisma } from '@/lib/db';
 import { publicListingWhere } from '@/lib/marketplace';
 import { apiError, apiOk, ngn, resellerAuth } from '@/lib/resellerApi';
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       store: l.store,
       price: ngn(l.price),
       currency: 'NGN',
-      stock: l._count.credentials,
+      stock: stockOf(l),
       previews: previews.map((p) => p.previewUrl),
     },
   });

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { scheduleSupplierSync } from '@/lib/supplierAuto';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Metadata } from 'next';
 import { Home, Search, ShieldCheck, User, Wallet } from 'lucide-react';
@@ -19,6 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function StoreLayout({ children, params }: { children: ReactNode; params: Promise<{ slug: string }> }) {
   const { store, base, f } = await loadStore(params);
+  scheduleSupplierSync();
   const [customer, s, owner] = await Promise.all([
     getCustomer(store.id),
     getSettings(),

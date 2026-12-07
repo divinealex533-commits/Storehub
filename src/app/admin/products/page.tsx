@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { stockOf } from '@/lib/stock';
 import { prisma } from '@/lib/db';
 import { naira } from '@/lib/format';
 import { setListingHidden } from '@/app/actions/admin';
@@ -65,7 +66,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
                   </td>
                   <td><Link href={`/admin/products?store=${l.store.id}`} className="text-soft hover:text-white">{l.store.name}</Link></td>
                   <td>{naira(l.price)}</td>
-                  <td className={l._count.credentials ? 'text-success' : 'text-danger'}>{l._count.credentials}</td>
+                  <td className={stockOf(l) ? 'text-success' : 'text-danger'}>{stockOf(l)}{l.supplier ? ' (YoungPG)' : ''}</td>
                   <td className="text-soft">{l._count.orders}</td>
                   <td>
                     <form action={setListingHidden}>
