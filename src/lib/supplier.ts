@@ -117,6 +117,17 @@ type YpgListing = {
   platform?: string;
 };
 
+/** Products we never sell: stolen or hacked accounts and payment data (see the Terms). */
+const BLOCKED = /\b(hack(ed|s)?|stolen|crack(ed)?|card(ed|ing)|phish(ed|ing)?|leak(ed)?|fullz|cvv|dumps?|bank\s*logs?|cc\s*logs?|compromised|stealer)\b/i;
+export const isBlockedProduct = (title: string, description = '') => BLOCKED.test(`${title} ${description}`);
+
+/** A short platform label from the product title, e.g. "LinkedIn", "Discord". */
+const PLATFORMS = ['Instagram', 'Facebook', 'TikTok', 'Twitter', 'LinkedIn', 'Discord', 'Telegram', 'WhatsApp', 'YouTube', 'Snapchat', 'Reddit', 'Pinterest', 'Gmail', 'Outlook', 'Hotmail', 'Yahoo', 'Zoho', 'iCloud', 'Amazon', 'Apple', 'Netflix', 'Spotify', 'ChatGPT', 'Google Voice', 'TextNow', 'Linode', 'VPN', 'Proxy', 'Gift Card', 'Virtual Card'];
+function platformOf(title: string) {
+  const low = title.toLowerCase();
+  return PLATFORMS.find((p) => low.includes(p.toLowerCase())) ?? (/\bx\b/i.test(title) ? 'Twitter' : 'Accounts');
+}
+
 const nameOf = (v: unknown) => (typeof v === 'string' ? v : v && typeof v === 'object' && 'name' in v ? String((v as { name?: unknown }).name ?? '') : '');
 
 /** Copies YoungPG's catalog into the official store: new products, prices and stock. */
@@ -154,6 +165,7 @@ export async function syncSupplier(opts: { force?: boolean } = {}) {
       const ref = String(it.slug ?? '').trim();
       const title = String(it.title ?? it.name ?? '').trim().slice(0, 120);
       if (!ref || !title) continue;
+      if (isBlockedProduct(title, String(it.description ?? ''))) continue;
       seen.push(ref);
       const cost = toKobo(it.price_ngn ?? it.total_price);
       if (cost <= 0) continue;
@@ -168,18 +180,18 @@ export async function syncSupplier(opts: { force?: boolean } = {}) {
           supplier: SUPPLIER,
           supplierRef: ref,
           title,
-          platform: (it.platform || sub || cat || 'Accounts').slice(0, 40),
+          platform: (it.platform || sub || cat || platformOf(title)).slice(0, 40),
           description: String(it.description ?? '').slice(0, 4000),
           categoryId: catFor([cat, sub, title]),
           price,
           supplierCost: cost,
           supplierStock: stock,
         },
-        update: { supplierCost: cost, supplierStock: stock, price, title },
+        update: { supplierCost: cost, supplierStock: stock, price, title, ...(!it.platform && !sub && !cat ? { platform: platformOf(title) } : {}) },
       });
     }
-    // Products YoungPG no longer lists: show as sold out
-    await prisma.listing.updateMany({ where: { supplier: SUPPLIER, supplierRef: { notIn: seen } }, data: { supplierStock: 0 } });
+    // Products YoungPG no longer lists (or that we never sell): sold out and hidden
+    await prisma.listing.updateMany({ where: { supplier: SUPPLIER, supplierRef: { notIn: seen } }, data: { supplierStock: 0, active: false } });
     await saveState({ storeId: store.id, lastSync: new Date().toISOString(), lastError: '', lastCount: seen.length });
     return { ok: true as const, count: seen.length };
   } catch (e) {
@@ -217,6 +229,7 @@ async function addAccounts(listing: { id: string; storeId: string }, orderId: st
 export async function ensureSupplierStock(listingId: string, qty: number) {
   const listing = await prisma.listing.findUnique({ where: { id: listingId }, select: { id: true, storeId: true, supplier: true, supplierRef: true, supplierStock: true, title: true } });
   if (!listing?.supplier || !listing.supplierRef) return;
+  if (isBlockedProduct(listing.title)) throw new BuyError('That product is not available.');
   const have = await prisma.credential.count({ where: { listingId, status: 'AVAILABLE' } });
   const need = qty - have;
   if (need <= 0) return;

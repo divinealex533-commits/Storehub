@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { logActivity } from '@/lib/activity';
 import { getSettings } from '@/lib/settings';
-import { recoverMissedOrders, repriceSupplier, syncSupplier } from '@/lib/supplier';
+import { isBlockedProduct, recoverMissedOrders, repriceSupplier, syncSupplier } from '@/lib/supplier';
 import type { FormState } from './types';
 
 export async function syncSupplierNow(_: FormState, _fd: FormData): Promise<FormState> {
@@ -45,8 +45,8 @@ export async function recoverSupplierOrders(_: FormState, _fd: FormData): Promis
 export async function toggleSupplierProduct(fd: FormData) {
   await requireAdmin();
   const id = String(fd.get('id') ?? '');
-  const l = await prisma.listing.findFirst({ where: { id, supplier: { not: null } }, select: { active: true } });
-  if (!l) return;
+  const l = await prisma.listing.findFirst({ where: { id, supplier: { not: null } }, select: { active: true, title: true } });
+  if (!l || (!l.active && isBlockedProduct(l.title))) return;
   await prisma.listing.update({ where: { id }, data: { active: !l.active } });
   revalidatePath('/', 'layout');
 }
