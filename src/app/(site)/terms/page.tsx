@@ -102,7 +102,7 @@ export default async function TermsPage() {
           title: 'Buyers: payments, delivery and wallets',
           body: (
             <ul className={ul}>
-              <li>Prices are in Nigerian naira. Online payments are handled by Paystack; we never see or store your card details.</li>
+              <li>Prices are in Nigerian naira. Online payments are handled by Flutterwave and Paystack; we never see or store your card details.</li>
               <li>Logs are delivered to your account as soon as payment is confirmed. Copy and secure them straight away.</li>
               <li>An unpaid checkout holds the item for 30 minutes, then the item goes back on sale.</li>
               <li>Wallet money can only be spent in the store where it was added. It is not cash and cannot be withdrawn or moved to another store.</li>

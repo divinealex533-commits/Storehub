@@ -86,7 +86,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           <a href="/api/export/orders" className="btn btn-ghost btn-sm">⬇ CSV</a>
         </div>
       </div>
-      <Help steps={['Customers pay with Paystack or their wallet.', 'Their logs are delivered instantly. You don’t need to do anything.', `You earn the price minus the ${s.commissionPercent}% commission, straight into your balance.`]} />
+      <Help steps={['Customers pay with Flutterwave, Paystack or their wallet.', 'Their logs are delivered instantly. You don’t need to do anything.', `You earn the price minus the ${s.commissionPercent}% commission, straight into your balance.`]} />
 
       <div className="fade-x flex gap-2 overflow-x-auto pb-1">
         {(Object.keys(RANGES) as Range[]).map((r) => <Link key={r} href={qs({ range: r, page: undefined })} className={pill(range === r)}>{RANGES[r]}</Link>)}

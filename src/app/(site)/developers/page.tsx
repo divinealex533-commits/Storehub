@@ -53,7 +53,7 @@ export default async function DevelopersPage() {
       <section id="quick-start" className="grid scroll-mt-20 gap-4 md:grid-cols-4">
         {[
           ['Create an API account', 'Sign up as a reseller (separate from a seller account).'],
-          ['Top up your wallet', 'With Paystack. Purchases are paid from it.'],
+          ['Top up your wallet', 'With Flutterwave or Paystack. Purchases are paid from it.'],
           ['Request a key', 'Say what it’s for. It works once the admin approves it.'],
           ['Call the API', 'List products, then POST an order to get the logins.'],
         ].map(([t, d], i) => (

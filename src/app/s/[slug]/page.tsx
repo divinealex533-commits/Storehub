@@ -156,7 +156,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
 
   const trust = [
     { icon: Zap, title: 'Instant delivery', text: 'Your logs appear in your account the second you pay.' },
-    { icon: CreditCard, title: 'Secure checkout', text: 'Pay with Paystack. Cards, transfer, USSD.' },
+    { icon: CreditCard, title: 'Secure checkout', text: 'Pay with Flutterwave or Paystack. Cards, transfer, USSD.' },
     { icon: ShieldCheck, title: 'Buyer protection', text: 'Log not working? Report it and get a replacement or refund.' },
   ];
 
@@ -211,9 +211,9 @@ export default async function Storefront({ params, searchParams }: { params: Pro
   /* ═════════════ 3 Months & Yearly ═════════════ */
   const faqs: [string, string][] = [
     ['How fast do I get my logs?', 'Instantly. As soon as your payment is confirmed, the login details appear in My account → My orders.'],
-    ['How do I pay?', f.wallet ? 'Pay online with Paystack, or top up your wallet once and buy in one tap.' : 'Pay online with Paystack: card, bank transfer or USSD.'],
+    ['How do I pay?', f.wallet ? 'Pay online with Flutterwave or Paystack, or top up your wallet once and buy in one tap.' : 'Pay online with Flutterwave or Paystack: card, bank transfer or USSD.'],
     ['What if a log doesn’t work?', 'Report it from My orders. The seller replaces it or refunds you, and the site admin steps in if needed.'],
-    ['Is my payment safe?', 'Yes. Payments are handled by Paystack. Your card details never touch this store.'],
+    ['Is my payment safe?', 'Yes. Payments are handled by Flutterwave and Paystack. Your card details never touch this store.'],
   ];
 
   return (
@@ -240,7 +240,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
               <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-soft">
                 <span className="flex items-center gap-1.5"><Zap className="text-store h-4 w-4" aria-hidden="true" />Instant delivery</span>
                 <span className="flex items-center gap-1.5"><ShieldCheck className="text-store h-4 w-4" aria-hidden="true" />Buyer protection</span>
-                <span className="flex items-center gap-1.5"><CreditCard className="text-store h-4 w-4" aria-hidden="true" />Paystack</span>
+                <span className="flex items-center gap-1.5"><CreditCard className="text-store h-4 w-4" aria-hidden="true" />Flutterwave & Paystack</span>
               </div>
             </div>
             {premium && (

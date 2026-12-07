@@ -11,7 +11,7 @@ import { sha256 } from '@/lib/crypto';
 import { originFrom, startPayment } from '@/lib/payments';
 import type { FormState } from './types';
 
-/** Top up the API wallet with Paystack. */
+/** Top up the API wallet with Flutterwave or Paystack. */
 export async function resellerTopup(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireReseller();
   const amount = Math.round(Number(fd.get('amount')) * 100);

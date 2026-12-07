@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 const COMPARE: { label: string; plans: [boolean, boolean, boolean] }[] = [
   { label: 'Your own store website & seller dashboard', plans: [true, true, true] },
   { label: 'Listing pool, logs pool & users pool', plans: [true, true, true] },
-  { label: 'Paystack checkout', plans: [true, true, true] },
+  { label: 'Flutterwave & Paystack checkout', plans: [true, true, true] },
   { label: 'Earnings balance & withdrawals', plans: [true, true, true] },
   { label: 'Your own domain (we set it up)', plans: [true, true, true] },
   { label: 'Sellers chat & reviews', plans: [true, true, true] },
@@ -39,7 +39,7 @@ const PLATFORMS = [
 
 const FEATURES = [
   { icon: '🔑', title: 'Logs pool', text: 'Add logins one by one or paste hundreds at once. Encrypted, sold once, oldest first.' },
-  { icon: '💳', title: 'Online checkout', text: 'Customers pay with Paystack. Logs are delivered the second they pay.' },
+  { icon: '💳', title: 'Online checkout', text: 'Customers pay with Flutterwave or Paystack. Logs are delivered the second they pay.' },
   { icon: '💰', title: 'Get paid out', text: 'Every sale lands in your balance. Ask for a withdrawal to your bank any time.' },
   { icon: '🌐', title: 'Your own domain', text: 'Use our link, or ask for yourstore.com and we buy and connect it for you.' },
   { icon: '👛', title: 'Wallets & referrals', text: 'Customers top up once and buy in one tap, and earn for inviting friends.' },
@@ -72,7 +72,7 @@ function DashboardPreview() {
           {[
             ['Instagram 5K page', '₦15,000', 'Paystack'],
             ['Google Voice', '₦3,500', 'Wallet'],
-            ['TikTok aged 2y', '₦9,000', 'Paystack'],
+            ['TikTok aged 2y', '₦9,000', 'Flutterwave'],
           ].map(([t, p, via]) => (
             <li key={t} className="flex items-center justify-between rounded-xl bg-panel2 px-3 py-2.5">
               <span className="flex items-center gap-2 text-soft"><span className="h-2 w-2 rounded-full bg-success" />{t}</span>
@@ -113,7 +113,7 @@ export default async function Home() {
   const live = storeCount > 0;
 
   const faqs = [
-    ['How do I get paid?', `Customers pay online with Paystack. Each sale (minus the ${s.commissionPercent}% site commission) goes into your balance, and you can ask for a withdrawal to your bank account any time.`],
+    ['How do I get paid?', `Customers pay online with Flutterwave or Paystack. Each sale (minus the ${s.commissionPercent}% site commission) goes into your balance, and you can ask for a withdrawal to your bank account any time.`],
     ['What does it cost?', `A plan: ₦${s.prices.STARTER.toLocaleString()} a month, ₦${s.prices.STANDARD.toLocaleString()} for 3 months or ₦${s.prices.PRO.toLocaleString()} a year, plus ${s.commissionPercent}% of each item you sell. No setup fee.`],
     ['Can I use my own domain?', 'Yes. Choose “my own domain” in your dashboard and text the admin. We buy the domain and connect it, and your store opens at the root of it.'],
     ['What happens when my plan ends?', 'Your store and products are hidden until you renew. Nothing is deleted, and renewing adds the new time on top of any days left.'],
@@ -143,7 +143,7 @@ export default async function Home() {
               <Link href="/marketplace" className="btn btn-ghost px-7 text-base">Browse the marketplace</Link>
             </div>
             <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
-              {['Paystack', 'Instant delivery', 'Encrypted logs', 'Withdraw any time'].map((t) => (
+              {['Flutterwave & Paystack', 'Instant delivery', 'Encrypted logs', 'Withdraw any time'].map((t) => (
                 <li key={t} className="flex items-center gap-1.5"><Check className="h-4 w-4 text-success" aria-hidden="true" />{t}</li>
               ))}
             </ul>

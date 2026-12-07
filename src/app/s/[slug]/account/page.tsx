@@ -384,7 +384,7 @@ async function HistoryTab({ customerId, base }: { customerId: string; base: stri
             ))}
           </ul>
         ) : (
-          <EmptyState icon="💳" title="No payments yet" text="Every Paystack payment you make here is listed." />
+          <EmptyState icon="💳" title="No payments yet" text="Every Flutterwave and Paystack payment you make here is listed." />
         )}
       </section>
     </div>
