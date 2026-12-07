@@ -14,7 +14,7 @@ export const PLANS: Record<Plan, { name: string; period: string; days: number; d
       'Add logs pool & manage logs pool',
       'Listings pool with categories',
       'Users pool (your customers)',
-      'Online checkout: Flutterwave & Paystack',
+      'Online checkout: Paystack',
       'Earnings balance & withdrawals',
       'Sellers chat',
     ],

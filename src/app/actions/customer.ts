@@ -108,7 +108,7 @@ async function releaseCheckout(id: string) {
   ]);
 }
 
-/** "Buy": wallet stores can pay from the wallet; everyone can pay online with Flutterwave or Paystack. */
+/** "Buy": wallet stores can pay from the wallet; everyone can pay online with Paystack. */
 export async function buy(_: FormState, fd: FormData): Promise<FormState> {
   const s = await storeOf(fd);
   if (!s) return { error: 'Store not found.' };
@@ -182,7 +182,7 @@ export async function payCheckout(_: FormState, fd: FormData): Promise<FormState
   redirect(pay.url);
 }
 
-/** Wallet top-up through Flutterwave or Paystack (3-month & yearly stores). Credited instantly once paid. */
+/** Wallet top-up through Paystack (3-month & yearly stores). Credited instantly once paid. */
 export async function startTopup(_: FormState, fd: FormData): Promise<FormState> {
   const s = await storeOf(fd);
   if (!s) return { error: 'Store not found.' };

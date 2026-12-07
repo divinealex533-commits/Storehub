@@ -25,7 +25,7 @@ export default async function PrivacyPage() {
               <li><b className="text-white">Buyers:</b> your name, email address, password (stored only as a one-way hash), orders, wallet activity and reports you send.</li>
               <li><b className="text-white">Sellers:</b> your name, email, WhatsApp number, store details, bank account details for withdrawals, payment proofs you upload, and messages in the sellers chat.</li>
               <li><b className="text-white">Resellers:</b> your name, email, phone number, API usage and purchases.</li>
-              <li><b className="text-white">Payments:</b> the amount, date, status and reference of each payment. Card and bank details are entered on Flutterwave’s or Paystack’s own pages; we never receive or store them.</li>
+              <li><b className="text-white">Payments:</b> the amount, date, status and reference of each payment. Card and bank details are entered on Paystack’s own pages; we never receive or store them.</li>
               <li><b className="text-white">Security data:</b> your IP address and login attempts, used to stop abuse such as password guessing.</li>
             </ul>
           ),
@@ -50,7 +50,7 @@ export default async function PrivacyPage() {
             <>
               <ul className={ul}>
                 <li><b className="text-white">The store you buy from:</b> the seller sees your name, email, orders and reports in their store, so they can serve you.</li>
-                <li><b className="text-white">Payment providers:</b> Flutterwave and Paystack, to process your payments.</li>
+                <li><b className="text-white">Payment provider:</b> Paystack, to process your payments.</li>
                 <li><b className="text-white">Hosting:</b> our website and database providers (Vercel and Neon), which store data for us on secure servers that may be outside Nigeria.</li>
                 <li><b className="text-white">The law:</b> when we are legally required to, or to protect users from fraud.</li>
               </ul>

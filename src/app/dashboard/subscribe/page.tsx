@@ -46,7 +46,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
       {payment === 'success' && <p className="alert-ok">Payment received. Your plan is active.</p>}
       {payment === 'failed' && <p className="alert-error">The payment didn’t go through. Nothing was charged.</p>}
       {payment === 'pending' && <p className="rounded-xl bg-[#3D2E0A] px-4 py-3 text-sm text-warn">We’re waiting for the payment to be confirmed. Refresh in a minute.</p>}
-      <Help steps={['Pick the plan you want below.', 'Pay online with Flutterwave or Paystack: your store opens instantly.', 'Or pay by bank transfer and upload the receipt: your store opens once the admin confirms.']} />
+      <Help steps={['Pick the plan you want below.', 'Pay online with Paystack: your store opens instantly.', 'Or pay by bank transfer and upload the receipt: your store opens once the admin confirms.']} />
 
       <div className="grid gap-5 lg:grid-cols-3">
         {PLAN_ORDER.map((p) => (

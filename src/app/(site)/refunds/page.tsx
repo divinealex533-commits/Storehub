@@ -57,7 +57,7 @@ export default async function RefundsPage() {
           body: (
             <p>
               If you were charged but your order or top-up didn’t appear, wait a few minutes and refresh. If it still doesn’t show, contact us {contact} with
-              your payment reference. If the payment never reached us, it is reversed by Flutterwave or Paystack under their own rules, usually within a few
+              your payment reference. If the payment never reached us, it is reversed by Paystack under its own rules, usually within a few
               working days.
             </p>
           ),

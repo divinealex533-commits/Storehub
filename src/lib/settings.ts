@@ -46,7 +46,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   commissionPercent: 10,
   reportLimit: 10,
   reportFee: 5_000,
-  flutterwave: true,
+  flutterwave: false,
   paystack: true,
   minWithdrawal: 1_000,
   problemWindowHours: 24,
