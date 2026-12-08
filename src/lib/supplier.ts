@@ -125,11 +125,13 @@ type YpgListing = {
 const BLOCKED = [
   /\b(hack(ed|s)?|stolen|crack(ed)?|card(ed|ing)|phish(ed|ing)?|leak(ed)?|fullz|cvv|dumps?|bank\s*logs?|cc\s*logs?|compromised|stealer)\b/i,
   /don'?t\s+(change|edit)\s+(the\s+)?(password|log|login|details)/i,
-  /\b(fake\s+bank|bank\s+balance|fake\s+(alert|receipt|id|proof)|formats?\b|tutorials?\b|update\b|scripts?\b)/i,
+  /\b(fake\s+bank|bank\s+balance|fake\s+(alert|receipt|id|proof)|working\s+formats?|full\s+format|formats?\s+(and|&)\s+tutorial|\d+\+?\s*formats|scam)/i,
   /(undress|cloth(es|ing)?\s*remov|nudif|deep\s*fake|voice\s*clon|clone\s+any)/i,
   /(convince\s+your|working\s+client|paper\s+holding|client\s+proof)/i,
 ];
-export const isBlockedProduct = (title: string, description = '') => BLOCKED.some((r) => r.test(`${title} ${description}`));
+/** Checked on the title only: scam "updates", "tutorials" and "scripts" (descriptions use these words innocently). */
+const BLOCKED_TITLE = /\b(update|tutorials?|scripts?|formats?)\b/i;
+export const isBlockedProduct = (title: string, description = '') => BLOCKED.some((r) => r.test(`${title} ${description}`)) || BLOCKED_TITLE.test(title);
 
 /** A short platform label from the product title, e.g. "LinkedIn", "Discord". */
 const PLATFORMS = ['Instagram', 'Facebook', 'TikTok', 'Twitter', 'LinkedIn', 'Discord', 'Telegram', 'WhatsApp', 'YouTube', 'Snapchat', 'Reddit', 'Pinterest', 'Gmail', 'Outlook', 'Hotmail', 'Yahoo', 'Zoho', 'iCloud', 'Amazon', 'Apple', 'Netflix', 'Spotify', 'ChatGPT', 'Google Voice', 'TextNow', 'Linode', 'VPN', 'Proxy', 'Gift Card', 'Virtual Card'];
