@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import bcrypt from 'bcryptjs';
 import type { Plan, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { requireSeller } from '@/lib/auth';
@@ -419,6 +420,20 @@ export async function toggleBanCustomer(fd: FormData) {
     data: { banned, ...(banned ? { sessionVersion: { increment: 1 } } : {}) },
   });
   done();
+}
+
+/** A customer forgot their password and texted the seller: the seller sets a new one. */
+export async function setCustomerPassword(_: FormState, fd: FormData): Promise<FormState> {
+  const { store } = await requireSeller();
+  const password = String(fd.get('password') ?? '');
+  if (password.length < 6 || password.length > 100) return { error: 'Password must be at least 6 characters.' };
+  if (password !== String(fd.get('confirmPassword') ?? '')) return { error: 'The two passwords don’t match.' };
+  const res = await prisma.customer.updateMany({
+    where: { id: String(fd.get('id')), storeId: store.id, resellerId: null },
+    data: { passwordHash: await bcrypt.hash(password, 10), sessionVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null },
+  });
+  if (!res.count) return { error: 'Customer not found.' };
+  return { ok: 'Password changed. Send the new password to the customer.' };
 }
 
 // ── Coupons (Pro) ────────────────────────────────────

@@ -5,6 +5,9 @@ import { loadStore } from '@/lib/storePage';
 import { customerLogin } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import PasswordInput from '@/components/PasswordInput';
+import ForgotPassword from '@/components/ForgotPassword';
+import { prisma } from '@/lib/db';
+import { telegramLink, whatsappLink } from '@/lib/settings';
 import StoreFields from '@/components/StoreFields';
 
 export const metadata = { title: 'Log in' };
@@ -15,6 +18,11 @@ export default async function CustomerLogin({ params, searchParams }: { params: 
   if (!f.live) return null;
   if (await getCustomer(store.id)) redirect(`${base}/account`);
   const { next } = await searchParams;
+  // Every seller looks after their own customers, so the customer texts this store's owner.
+  const msg = `Hello ${store.name}, I forgot my password. My email is: `;
+  const owner = store.whatsapp || store.telegram ? null : await prisma.user.findUnique({ where: { id: store.ownerId }, select: { phone: true } });
+  const contact = whatsappLink(store.whatsapp, msg) ?? telegramLink(store.telegram) ?? (owner ? whatsappLink(owner.phone, msg) : null);
+  const viaTelegram = !store.whatsapp && !!store.telegram;
   return (
     <div className="container-x flex justify-center py-12">
       <div className="card w-full max-w-md p-6 sm:p-8">
@@ -27,6 +35,7 @@ export default async function CustomerLogin({ params, searchParams }: { params: 
           <div><label htmlFor="password" className="label">Password</label><PasswordInput id="password" name="password" autoComplete="current-password" required /></div>
           <label className="flex items-center gap-2 text-sm text-soft"><input type="checkbox" name="remember" defaultChecked className="h-4 w-4 accent-accent" /> Keep me logged in</label>
         </ActionForm>
+        <ForgotPassword who={`${store.name} (the seller)`} href={contact} label={viaTelegram ? 'Message on Telegram' : 'Message on WhatsApp'} />
         <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
           <span className="h-px flex-1 bg-line" />No account?<span className="h-px flex-1 bg-line" />
         </div>

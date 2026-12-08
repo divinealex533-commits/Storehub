@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { formatDate, naira } from '@/lib/format';
 import { whatsappLink } from '@/lib/settings';
 import { isLive, PLAN_ORDER, PLANS } from '@/lib/plans';
-import { adjustStore, setStoreFlag } from '@/app/actions/admin';
+import { adjustStore, setStoreFlag, setUserPassword } from '@/app/actions/admin';
+import SetPasswordForm from '@/components/SetPasswordForm';
 import ActionForm from '@/components/ActionForm';
 import PageTitle from '@/components/PageTitle';
 import SubmitButton from '@/components/SubmitButton';
@@ -99,6 +100,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
                   </div>
                 </ActionForm>
               </details>
+              <div className="mt-2"><SetPasswordForm action={setUserPassword} id={s.ownerId} min={8} /></div>
             </div>
           );
         })}

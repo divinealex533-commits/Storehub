@@ -2,6 +2,7 @@
 
 import { revalidatePath, revalidateTag } from 'next/cache';
 import type { Plan } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { PLANS } from '@/lib/plans';
@@ -65,6 +66,20 @@ export async function reviewWithdrawal(_: FormState, fd: FormData): Promise<Form
 }
 
 /** Approve or reject a reseller's API key request. */
+/** A seller or reseller forgot their password and texted the admin. */
+export async function setUserPassword(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const password = String(fd.get('password') ?? '');
+  if (password.length < 8 || password.length > 100) return { error: 'Password must be at least 8 characters.' };
+  if (password !== String(fd.get('confirmPassword') ?? '')) return { error: 'The two passwords don’t match.' };
+  const res = await prisma.user.updateMany({
+    where: { id: String(fd.get('id')), role: { not: 'ADMIN' } },
+    data: { passwordHash: await bcrypt.hash(password, 12), sessionVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null },
+  });
+  if (!res.count) return { error: 'Account not found.' };
+  return { ok: 'Password changed. Send the new password to them privately.' };
+}
+
 export async function reviewApiKey(fd: FormData) {
   await requireAdmin();
   const id = String(fd.get('id'));

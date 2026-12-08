@@ -39,6 +39,7 @@ export async function sellerSignup(_: FormState, fd: FormData): Promise<FormStat
   const parsed = signupSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]!.message };
   const { name, storeName, email, phone, password } = parsed.data;
+  if (fd.get('confirmPassword') !== null && String(fd.get('confirmPassword')) !== password) return { error: 'The two passwords don’t match. Type them again.' };
 
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return { error: 'An account with this email already exists. Log in instead.' };
 
@@ -190,6 +191,7 @@ export async function resellerSignup(_: FormState, fd: FormData): Promise<FormSt
   const parsed = resellerSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]!.message };
   const { name, email, phone, password } = parsed.data;
+  if (fd.get('confirmPassword') !== null && String(fd.get('confirmPassword')) !== password) return { error: 'The two passwords don’t match. Type them again.' };
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return { error: 'An account with this email already exists. Log in instead.' };
   const user = await prisma.user.create({ data: { name, email, phone, role: 'RESELLER', passwordHash: await bcrypt.hash(password, 12) } });
   await logActivity({ actor: 'customer', actorName: name, action: 'reseller.signup', detail: `${name} signed up for the marketplace API.` });

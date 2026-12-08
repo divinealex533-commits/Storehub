@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { prisma } from '@/lib/db';
 import { formatDate, naira } from '@/lib/format';
 import { whatsappLink } from '@/lib/settings';
-import { adjustResellerBalance, reviewApiKey } from '@/app/actions/admin';
+import { adjustResellerBalance, reviewApiKey, setUserPassword } from '@/app/actions/admin';
+import SetPasswordForm from '@/components/SetPasswordForm';
 import ActionForm from '@/components/ActionForm';
 import Help from '@/components/Help';
 import PageTitle from '@/components/PageTitle';
@@ -90,6 +91,7 @@ export default async function AdminApi() {
                     <input name="reason" placeholder="Reason" className="input py-2 text-sm" />
                   </ActionForm>
                 </details>
+                <div className="w-full"><SetPasswordForm action={setUserPassword} id={r.id} min={8} /></div>
               </li>
             ))}
           </ul>

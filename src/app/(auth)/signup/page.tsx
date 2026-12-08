@@ -31,6 +31,7 @@ export default function SignupPage() {
           <label htmlFor="password" className="label">Password</label>
           <PasswordInput id="password" name="password" autoComplete="new-password" minLength={8} required />
         </div>
+        <div><label htmlFor="confirmPassword" className="label">Confirm password</label><PasswordInput id="confirmPassword" name="confirmPassword" autoComplete="new-password" minLength={8} required placeholder="Type your password again" /></div>
         <p className="text-xs text-muted">By signing up you agree to our <a href="/terms" target="_blank" className="text-accent-text">Terms</a>, <a href="/refunds" target="_blank" className="text-accent-text">Refund Policy</a> and <a href="/privacy" target="_blank" className="text-accent-text">Privacy Policy</a>.</p>
       </ActionForm>
       <p className="mt-6 text-center text-sm text-muted">

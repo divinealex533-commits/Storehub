@@ -2,11 +2,14 @@ import Link from 'next/link';
 import { login } from '@/app/actions/auth';
 import ActionForm from '@/components/ActionForm';
 import PasswordInput from '@/components/PasswordInput';
+import ForgotPassword from '@/components/ForgotPassword';
+import { getSettings, whatsappLink } from '@/lib/settings';
 
 export const metadata = { title: 'Log in' };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
+  const s = await getSettings();
   return (
     <>
       <h1 className="font-display text-2xl font-bold text-white">Seller log in</h1>
@@ -25,6 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <input type="checkbox" name="remember" defaultChecked className="h-4 w-4 accent-accent" /> Keep me logged in
         </label>
       </ActionForm>
+      <ForgotPassword who={`the ${s.name} admin`} href={whatsappLink(s.whatsapp, `Hello admin, I forgot my password on ${s.name}. My email is: `)} />
       <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
         <span className="h-px flex-1 bg-line" />New here?<span className="h-px flex-1 bg-line" />
       </div>

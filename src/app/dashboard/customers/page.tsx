@@ -5,7 +5,8 @@ import { requireSeller } from '@/lib/auth';
 import { formatDate, naira, timeAgo } from '@/lib/format';
 import { features } from '@/lib/plans';
 import { daily, windowStart } from '@/lib/series';
-import { creditCustomer, toggleBanCustomer } from '@/app/actions/seller';
+import { creditCustomer, setCustomerPassword, toggleBanCustomer } from '@/app/actions/seller';
+import SetPasswordForm from '@/components/SetPasswordForm';
 import ActionForm from '@/components/ActionForm';
 import Locked from '@/components/Locked';
 import SubmitButton from '@/components/SubmitButton';
@@ -193,6 +194,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                             </form>
                           )}
                           <Link href={`/dashboard/orders?q=${encodeURIComponent(api ? c.name : c.email)}&range=all`} className="btn btn-ghost btn-sm">See their orders</Link>
+                          {!api && <SetPasswordForm action={setCustomerPassword} id={c.id} min={6} />}
                         </div>
                       </div>
                     </details>
