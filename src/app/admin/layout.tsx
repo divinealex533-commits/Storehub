@@ -22,6 +22,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: '/admin', label: 'Overview', icon: '🏠', exact: true },
     { href: '/admin/subscriptions', label: 'Subscriptions', icon: '💳', badge: subs },
     { href: '/admin/withdrawals', label: 'Withdrawals', icon: '💸', badge: withdrawals },
+    { href: '/admin/payments', label: 'Payment recovery', icon: '💳' },
     { href: '/admin/supplier', label: 'Supplier (YoungPG)', icon: '🔗' },
     { href: '/admin/problems', label: 'Bad log reports', icon: '⚠️', badge: problems },
     { href: '/admin/reports', label: 'Reports', icon: '🚩', badge: blocked },

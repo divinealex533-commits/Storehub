@@ -102,7 +102,7 @@ export async function startPayment(opts: {
 }
 
 /** Asks the gateway whether the payment really succeeded, for the full amount, in naira. */
-async function verifyWithGateway(p: Payment): Promise<{ ok: boolean; providerRef?: string }> {
+async function verifyWithGateway(p: Payment): Promise<{ ok: boolean; providerRef?: string; gatewayStatus?: string; paidAmount?: number }> {
   try {
     if (p.provider === 'PAYSTACK') {
       const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(p.reference)}`, {
@@ -111,7 +111,12 @@ async function verifyWithGateway(p: Payment): Promise<{ ok: boolean; providerRef
       });
       const body = (await res.json().catch(() => ({}))) as { data?: { status?: string; amount?: number; currency?: string; id?: number; reference?: string } };
       const d = body.data;
-      return { ok: d?.status === 'success' && d.reference === p.reference && (d.amount ?? 0) >= p.amount && d.currency === 'NGN', providerRef: d?.id ? String(d.id) : undefined };
+      return {
+        ok: d?.status === 'success' && d.reference === p.reference && (d.amount ?? 0) >= p.amount && d.currency === 'NGN',
+        providerRef: d?.id ? String(d.id) : undefined,
+        gatewayStatus: d?.status ?? 'not found',
+        paidAmount: d?.amount,
+      };
     }
     const res = await fetch(`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(p.reference)}`, {
       headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}` },
@@ -122,6 +127,8 @@ async function verifyWithGateway(p: Payment): Promise<{ ok: boolean; providerRef
     return {
       ok: d?.status === 'successful' && d.tx_ref === p.reference && Math.round((d.amount ?? 0) * 100) >= p.amount && d.currency === 'NGN',
       providerRef: d?.id ? String(d.id) : undefined,
+      gatewayStatus: d?.status ?? 'not found',
+      paidAmount: d?.amount !== undefined ? Math.round(d.amount * 100) : undefined,
     };
   } catch {
     return { ok: false };
@@ -136,13 +143,13 @@ export async function confirmPayment(reference: string): Promise<{ status: 'succ
   const p = await prisma.payment.findUnique({ where: { reference } });
   if (!p) return { status: 'failed', payment: null };
   if (p.status === 'SUCCESS') return { status: 'success', payment: p };
-  if (p.status === 'FAILED') return { status: 'failed', payment: p };
 
+  // Even a "failed" (closed) payment is checked again: the payer may have gone back and paid.
   const v = await verifyWithGateway(p);
-  if (!v.ok) return { status: 'pending', payment: p };
+  if (!v.ok) return { status: p.status === 'FAILED' ? 'failed' : 'pending', payment: p };
 
-  // Claim it: only one caller moves it from PENDING to SUCCESS and delivers.
-  const claimed = await prisma.payment.updateMany({ where: { id: p.id, status: 'PENDING' }, data: { status: 'SUCCESS', paidAt: new Date(), providerRef: v.providerRef } });
+  // Claim it: only one caller moves it to SUCCESS and delivers.
+  const claimed = await prisma.payment.updateMany({ where: { id: p.id, status: { in: ['PENDING', 'FAILED'] } }, data: { status: 'SUCCESS', paidAt: new Date(), providerRef: v.providerRef } });
   if (!claimed.count) return { status: 'success', payment: p };
   await deliver(p);
   return { status: 'success', payment: { ...p, status: 'SUCCESS' } };
@@ -180,6 +187,59 @@ async function deliver(p: Payment) {
   } else if (p.purpose === 'REPORT_FEE' && p.storeId) {
     await settleReportFee(p.storeId, `paid via ${via}`);
   }
+}
+
+/* ───────── Admin: payment recovery ───────── */
+
+export type RecoveryResult =
+  | { result: 'not_found' }
+  | { result: 'already'; payment: Payment }
+  | { result: 'recovered'; payment: Payment }
+  | { result: 'not_paid'; payment: Payment; gatewayStatus: string; paidAmount?: number };
+
+/**
+ * Finds our payment from what the customer has: our reference (SHP-…, also Paystack's "reference"
+ * and Flutterwave's "tx_ref"), or the gateway's own transaction ID from their receipt.
+ */
+export async function findPaymentForRecovery(input: string) {
+  const q = input.trim();
+  if (!q) return null;
+  const direct = await prisma.payment.findFirst({ where: { OR: [{ reference: q }, { reference: q.toUpperCase() }, { providerRef: q }] } });
+  if (direct) return direct;
+  if (!/^\d{4,}$/.test(q)) return null;
+  // A numeric transaction ID: ask the gateways which reference it belongs to
+  try {
+    if (process.env.PAYSTACK_SECRET_KEY) {
+      const r = await fetch(`https://api.paystack.co/transaction/${q}`, { headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` }, cache: 'no-store' });
+      const b = (await r.json().catch(() => ({}))) as { data?: { reference?: string } };
+      if (b.data?.reference) {
+        const p = await prisma.payment.findUnique({ where: { reference: b.data.reference } });
+        if (p) return p;
+      }
+    }
+    if (process.env.FLW_SECRET_KEY) {
+      const r = await fetch(`https://api.flutterwave.com/v3/transactions/${q}/verify`, { headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}` }, cache: 'no-store' });
+      const b = (await r.json().catch(() => ({}))) as { data?: { tx_ref?: string } };
+      if (b.data?.tx_ref) {
+        const p = await prisma.payment.findUnique({ where: { reference: b.data.tx_ref } });
+        if (p) return p;
+      }
+    }
+  } catch {
+    /* gateway unreachable: treat as not found */
+  }
+  return null;
+}
+
+/** Checks a payment with Paystack/Flutterwave and, if the money really arrived, credits/delivers it (once). */
+export async function recoverPayment(input: string): Promise<RecoveryResult> {
+  const p = await findPaymentForRecovery(input);
+  if (!p) return { result: 'not_found' };
+  if (p.status === 'SUCCESS') return { result: 'already', payment: p };
+  const v = await verifyWithGateway(p);
+  if (!v.ok) return { result: 'not_paid', payment: p, gatewayStatus: v.gatewayStatus ?? 'unknown', paidAmount: v.paidAmount };
+  const r = await confirmPayment(p.reference);
+  return r.status === 'success' ? { result: 'recovered', payment: r.payment ?? p } : { result: 'not_paid', payment: p, gatewayStatus: v.gatewayStatus ?? 'unknown' };
 }
 
 /** Paystack webhook signature: HMAC-SHA512 of the raw body with the secret key. */
