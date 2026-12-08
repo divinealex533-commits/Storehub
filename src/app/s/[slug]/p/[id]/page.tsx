@@ -7,6 +7,9 @@ import { formatDate, naira } from '@/lib/format';
 import { itemPreview } from '@/lib/image';
 import { availableProviders } from '@/lib/payments';
 import { loadStore } from '@/lib/storePage';
+import { storeFromParam } from '@/lib/store';
+import { features } from '@/lib/plans';
+import type { Metadata } from 'next';
 import { buy, submitReview } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import ListingThumb from '@/components/ListingThumb';
@@ -16,6 +19,26 @@ import Stars from '@/components/Stars';
 import StoreFields from '@/components/StoreFields';
 
 export const dynamic = 'force-dynamic';
+
+const SITE = (process.env.SITE_URL ?? 'https://resellersmarketplace.store').replace(/\/$/, '');
+
+/** Google title, description and preview picture for each product. */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string; id: string }> }): Promise<Metadata> {
+  const { slug, id } = await params;
+  const store = await storeFromParam(slug);
+  if (!store || !features(store).live) return {};
+  const l = await prisma.listing.findFirst({ where: { id, storeId: store.id, active: true, hiddenByAdmin: false }, select: { title: true, description: true, platform: true, price: true, imageAt: true } });
+  if (!l) return {};
+  const desc = `${l.title}: ${naira(l.price)} on ${store.name}. ${l.description ? l.description.replace(/\s+/g, ' ').slice(0, 110) + ' ' : ''}Instant delivery after payment.`.slice(0, 160);
+  const image = l.imageAt ? `${SITE}/api/listings/${id}/image?v=${l.imageAt.getTime()}` : `${SITE}/brand/logo-tagline.png`;
+  return {
+    title: `${l.title} (${naira(l.price)})`,
+    description: desc,
+    alternates: { canonical: `${SITE}/s/${store.slug}/p/${id}` },
+    openGraph: { type: 'website', title: `${l.title} · ${naira(l.price)}`, description: desc, url: `${SITE}/s/${store.slug}/p/${id}`, images: [{ url: image }] },
+    twitter: { card: 'summary_large_image', title: l.title, description: desc, images: [image] },
+  };
+}
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { store, base, f } = await loadStore(params);
@@ -51,8 +74,30 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         .slice(0, 4)
     : [];
 
+  // Structured data so Google can show price, stock and stars in search results.
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: listing.title,
+    description: (listing.description || `${listing.platform} account from ${store.name}`).slice(0, 500),
+    category: listing.category?.name ?? listing.platform,
+    brand: { '@type': 'Brand', name: listing.platform },
+    image: listing.imageAt ? `${SITE}/api/listings/${listing.id}/image?v=${listing.imageAt.getTime()}` : `${SITE}/brand/icon-512.png`,
+    url: `${SITE}/s/${store.slug}/p/${listing.id}`,
+    offers: {
+      '@type': 'Offer',
+      price: (listing.price / 100).toFixed(2),
+      priceCurrency: 'NGN',
+      availability: stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      seller: { '@type': 'Organization', name: store.name },
+      url: `${SITE}/s/${store.slug}/p/${listing.id}`,
+    },
+    ...(rating._count > 0 ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: (rating._avg.rating ?? 0).toFixed(1), reviewCount: rating._count } } : {}),
+  };
+
   return (
     <div className="container-x py-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <Link href={base || '/'} className="text-sm font-medium text-accent-text">← All products</Link>
       <div className="mt-4 grid gap-8 lg:grid-cols-[1.1fr_1fr]">
         <div className="space-y-5">

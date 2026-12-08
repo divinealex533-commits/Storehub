@@ -3,13 +3,22 @@ import type { ReactNode } from 'react';
 import './globals.css';
 import { getSettings } from '@/lib/settings';
 import WelcomePopup from '@/components/WelcomePopup';
+import InstallApp from '@/components/InstallApp';
 
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSettings();
+  const description = s.tagline || 'Buy Instagram, TikTok, Facebook, Twitter (X) and other social media accounts in Nigeria with instant delivery, or open your own logs store.';
   return {
-    title: { default: s.name, template: `%s · ${s.name}` },
-    description: s.tagline,
-    ...(process.env.SITE_URL ? { metadataBase: new URL(process.env.SITE_URL) } : {}),
+    title: { default: `${s.name}: Buy social media accounts & logs in Nigeria`, template: `%s · ${s.name}` },
+    description,
+    applicationName: s.name,
+    keywords: ['buy Instagram account Nigeria', 'buy TikTok account', 'buy Facebook account', 'buy Twitter account', 'social media logs', 'aged accounts', 'logs store Nigeria', 'reseller marketplace', 'Resellers Marketplace'],
+    ...(process.env.SITE_URL ? { metadataBase: new URL(process.env.SITE_URL) } : { metadataBase: new URL('https://resellersmarketplace.store') }),
+    openGraph: { type: 'website', siteName: s.name, title: s.name, description, locale: 'en_NG', images: [{ url: '/brand/logo-tagline.png', width: 729, height: 240, alt: s.name }] },
+    twitter: { card: 'summary_large_image', title: s.name, description, images: ['/brand/logo-tagline.png'] },
+    appleWebApp: { capable: true, title: s.name, statusBarStyle: 'black-translucent' },
+    formatDetection: { telephone: false },
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
   };
 }
 
@@ -28,6 +37,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="font-sans">
         {children}
         <WelcomePopup channel={s.whatsappChannel} siteName={s.name} />
+        <InstallApp mainDomain={(process.env.MAIN_DOMAIN ?? '').toLowerCase().replace(/^www\./, '')} siteName={s.name} />
       </body>
     </html>
   );

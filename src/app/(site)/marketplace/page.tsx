@@ -7,7 +7,11 @@ import { prisma } from '@/lib/db';
 import { listingCardInclude, publicListingWhere } from '@/lib/marketplace';
 import ProductCard from '@/components/ProductCard';
 
-export const metadata = { title: 'Marketplace' };
+export const metadata = {
+  title: 'Marketplace: buy Instagram, TikTok, Facebook & X accounts',
+  description: 'Shop hundreds of social media accounts and logs from trusted Nigerian sellers. Pay with Paystack or Flutterwave and get your login instantly.',
+  alternates: { canonical: '/marketplace' },
+};
 export const dynamic = 'force-dynamic';
 
 const PAGE = 24;
