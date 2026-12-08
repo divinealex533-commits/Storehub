@@ -15,7 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const viewport: Viewport = { themeColor: '#0B1020' };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const s = await getSettings();
   return (
     <html lang="en">
       <head>
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="font-sans">
         {children}
-        <WelcomePopup />
+        <WelcomePopup channel={s.whatsappChannel} siteName={s.name} />
       </body>
     </html>
   );

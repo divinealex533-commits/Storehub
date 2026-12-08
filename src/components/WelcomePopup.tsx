@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 
 type Welcome = { kind: 'seller-signup' | 'customer-signup' | 'reseller-signup' | 'login'; name: string; place?: string };
 
@@ -46,19 +47,22 @@ const TEXT: Record<Welcome['kind'], (w: Welcome) => { emoji: string; title: stri
 };
 
 /** A one-time "Welcome" pop-up after signing up, opening a store or logging in. */
-export default function WelcomePopup() {
+export default function WelcomePopup({ channel = '', siteName = '' }: { channel?: string; siteName?: string }) {
   const [w, setW] = useState<Welcome | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  const pathname = usePathname();
 
+  // Check after every page change: signing up / logging in moves to a new page without a full reload.
   useEffect(() => {
-    setW(readAndClear());
-  }, []);
+    const found = readAndClear();
+    if (found) setW(found);
+  }, [pathname]);
   useEffect(() => {
     if (!w) return;
     btn.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setW(null);
     document.addEventListener('keydown', onKey);
-    const t = setTimeout(() => setW(null), 8000);
+    const t = setTimeout(() => setW(null), 15000);
     return () => {
       document.removeEventListener('keydown', onKey);
       clearTimeout(t);
@@ -84,6 +88,18 @@ export default function WelcomePopup() {
           <h2 id="welcome-title" className="mt-5 font-display text-2xl font-bold text-white">{t.title}</h2>
           <p className="mt-2 text-soft">{t.body}</p>
           <button ref={btn} type="button" onClick={() => setW(null)} className="btn btn-primary mt-6 w-full">{t.cta}</button>
+          {channel && (
+            <a
+              href={channel}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setW(null)}
+              className="btn mt-3 w-full bg-[#25D366] font-semibold text-white hover:bg-[#1ebe5b]"
+            >
+              Join our WhatsApp channel
+            </a>
+          )}
+          {channel && <p className="mt-3 text-xs text-muted">Get new products, deals and updates{siteName ? ` from ${siteName}` : ''} first.</p>}
         </div>
       </div>
     </div>
