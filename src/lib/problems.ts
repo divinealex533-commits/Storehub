@@ -1,4 +1,5 @@
 import type { ProblemStatus } from '@prisma/client';
+import { notifyAdmins, notifyStoreOwner } from './push';
 import { prisma } from './db';
 import { BuyError, releaseExpiredCheckouts, takeCredentials } from './purchase';
 import { ensureSupplierStock } from './supplier';
@@ -50,6 +51,7 @@ export async function openProblem(opts: { customerId: string; storeId: string; o
         dueAt: new Date(Date.now() + sellerReplyHours * 3_600_000),
       },
     });
+    notifyStoreOwner(opts.storeId, { title: '⚠️ Bad log reported', body: `A buyer reported an order (${opts.reason.slice(0, 60)}). Reply within ${sellerReplyHours} hours.`, url: '/dashboard/problems', tag: 'problem' });
     return { ok: true as const, problem: p, sellerReplyHours };
   } catch {
     return { error: 'You already reported this order.' };
@@ -121,6 +123,7 @@ export async function escalateProblem(problemId: string, customerId: string) {
     where: { id: problemId, customerId, OR: [{ status: 'DECLINED' }, { status: 'OPEN', dueAt: { lt: new Date() } }] },
     data: { status: 'ESCALATED' },
   });
+  if (r.count) notifyAdmins({ title: '🚩 Bad log sent to admin', body: 'A buyer asked you to decide a bad log report.', url: '/admin/problems', tag: 'problem' });
   return r.count > 0;
 }
 

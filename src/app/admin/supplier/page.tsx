@@ -3,8 +3,8 @@ import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { naira, timeAgo } from '@/lib/format';
 import { getSettings } from '@/lib/settings';
-import { SUPPLIER, supplierBalance, supplierConfigured, supplierState } from '@/lib/supplier';
-import { recoverSupplierOrders, saveSupplierMarkup, syncSupplierNow, toggleSupplierProduct } from '@/app/actions/supplier';
+import { SUPPLIER, checkSupplierBalance, supplierConfigured, supplierState } from '@/lib/supplier';
+import { recoverSupplierOrders, saveSupplierAlert, saveSupplierMarkup, syncSupplierNow, toggleSupplierProduct } from '@/app/actions/supplier';
 import ActionForm from '@/components/ActionForm';
 import Help from '@/components/Help';
 import PageTitle from '@/components/PageTitle';
@@ -20,7 +20,7 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
   const [s, state, balance, products, totals, sold] = await Promise.all([
     getSettings(),
     supplierState(),
-    configured ? supplierBalance() : Promise.resolve(null),
+    configured ? checkSupplierBalance() : Promise.resolve(null),
     prisma.listing.findMany({
       where: { supplier: SUPPLIER, ...(q ? { title: { contains: q, mode: 'insensitive' } } : {}) },
       orderBy: [{ supplierStock: 'desc' }, { title: 'asc' }],
@@ -31,10 +31,21 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
     prisma.order.aggregate({ where: { listing: { supplier: SUPPLIER } }, _count: true, _sum: { amount: true } }),
   ]);
   const profit = (sold._count ?? 0) * s.supplierMarkup * 100;
+  const low = balance !== null && balance < s.supplierLowBalance * 100;
 
   return (
     <>
       <PageTitle title="Supplier: YoungPG">Products from youngpgmedia.com.ng, sold in your official store with your markup.</PageTitle>
+
+      {low && (
+        <section className="card flex flex-wrap items-center gap-3 border-warn/50 bg-[#3D2E0A]/40 p-5">
+          <span className="emoji text-2xl" aria-hidden="true">🔋</span>
+          <p className="min-w-0 flex-1 text-sm text-soft">
+            <b className="text-warn">Your YoungPG wallet is low ({naira(balance ?? 0)}).</b> When it runs out, customers can’t buy YoungPG products: online payments get refunded to their wallet. Top up on youngpgmedia.com.ng.
+          </p>
+          <a href="https://youngpgmedia.com.ng" target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">Top up YoungPG</a>
+        </section>
+      )}
 
       {!configured && (
         <section className="card space-y-3 border-warn/40 p-6">
@@ -51,8 +62,8 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="card p-5">
           <div className="text-sm text-muted">YoungPG wallet</div>
-          <div className={`mt-1 font-display text-2xl font-bold ${balance !== null && balance < 1_000_000 ? 'text-warn' : 'text-white'}`}>{balance === null ? '—' : naira(balance)}</div>
-          <div className="mt-1 text-xs text-muted">{balance !== null && balance < 1_000_000 ? 'Low: top up so sales don’t fail' : 'Sales are bought from this'}</div>
+          <div className={`mt-1 font-display text-2xl font-bold ${low ? 'text-warn' : 'text-white'}`}>{balance === null ? '—' : naira(balance)}</div>
+          <div className="mt-1 text-xs text-muted">{low ? 'Low: top up so sales don’t fail' : 'Sales are bought from this'}</div>
         </div>
         <div className="card p-5">
           <div className="text-sm text-muted">Products</div>
@@ -82,6 +93,16 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
             </div>
           </ActionForm>
           <p className="text-xs text-muted">Example: YoungPG sells at ₦3,000 → your price is ₦{(3000 + s.supplierMarkup).toLocaleString()}.</p>
+          <div className="border-t border-line pt-4">
+            <h3 className="font-semibold text-white">Low balance alert</h3>
+            <p className="mt-1 text-sm text-muted">When your YoungPG wallet drops below this, you get a warning on your phone (turn on notifications on the Overview page) and in the Action centre.</p>
+            <ActionForm action={saveSupplierAlert} submit="Save alert" pendingText="Saving…" className="mt-3 flex flex-wrap items-end gap-3" buttonClass="btn btn-ghost">
+              <div>
+                <label htmlFor="limit" className="label">Warn me below (₦)</label>
+                <input id="limit" name="limit" type="number" min={0} step={1000} required defaultValue={s.supplierLowBalance} className="input w-44" />
+              </div>
+            </ActionForm>
+          </div>
         </div>
         <div className="card space-y-4 p-6">
           <h2 className="text-lg font-semibold text-white">Sync</h2>

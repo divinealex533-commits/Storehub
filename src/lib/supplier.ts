@@ -3,6 +3,8 @@ import { logActivity } from './activity';
 import { encryptSecret } from './crypto';
 import { BuyError } from './errors';
 import { getSettings } from './settings';
+import { later, notifyAdmins } from './push';
+import { naira } from './format';
 
 /**
  * YoungPG supplier (youngpgmedia.com.ng reseller API).
@@ -50,7 +52,7 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 20_000)
 
 /* ───────── State (last sync, errors) ───────── */
 
-export type SupplierState = { storeId?: string; lastSync?: string; lastError?: string; lastCount?: number };
+export type SupplierState = { storeId?: string; lastSync?: string; lastError?: string; lastCount?: number; lastBalance?: number; lastBalanceAt?: string; lowAlertAt?: string };
 
 export async function supplierState(): Promise<SupplierState> {
   const row = await prisma.setting.findUnique({ where: { key: STATE_KEY } });
@@ -250,12 +252,39 @@ export async function syncSupplier(opts: { force?: boolean } = {}) {
     // Products YoungPG no longer lists (or that we never sell): sold out and hidden
     await prisma.listing.updateMany({ where: { supplier: SUPPLIER, supplierRef: { notIn: seen } }, data: { supplierStock: 0, active: false } });
     await saveState({ storeId: store.id, lastSync: new Date().toISOString(), lastError: '', lastCount: seen.length });
+    await checkSupplierBalance();
     return { ok: true as const, count: seen.length };
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Sync failed';
     await saveState({ lastError: msg });
     return { ok: false as const, error: msg };
   }
+}
+
+/* ───────── Low balance alert ───────── */
+
+const ALERT_EVERY_MS = 6 * 3_600_000;
+
+/**
+ * Reads the YoungPG wallet, remembers it, and warns the admin (phone notification + activity log)
+ * when it drops below the limit set in Admin → Supplier. At most one warning every 6 hours.
+ */
+export async function checkSupplierBalance(opts: { failed?: boolean } = {}) {
+  if (!supplierConfigured()) return null;
+  const balance = await supplierBalance();
+  if (balance === null) return null;
+  const [state, s] = await Promise.all([supplierState(), getSettings()]);
+  const limit = s.supplierLowBalance * 100;
+  const low = balance < limit;
+  const due = !state.lowAlertAt || Date.now() - new Date(state.lowAlertAt).getTime() > ALERT_EVERY_MS;
+  await saveState({ lastBalance: balance, lastBalanceAt: new Date().toISOString(), ...(low ? {} : { lowAlertAt: '' }) });
+  if (low && (due || opts.failed)) {
+    await saveState({ lowAlertAt: new Date().toISOString() });
+    const title = opts.failed ? '🚨 YoungPG wallet empty: a sale failed' : `⚠️ YoungPG balance low: ${naira(balance)}`;
+    notifyAdmins({ title, body: `Top up your YoungPG wallet so customers' orders don't fail. Your alert limit is ${naira(limit)}.`, url: '/admin/supplier', tag: 'ypg-balance' });
+    await logActivity({ actor: 'admin', action: 'supplier.low_balance', detail: `${title}. Top up at youngpgmedia.com.ng.` });
+  }
+  return balance;
 }
 
 /* ───────── Buying from YoungPG ───────── */
@@ -295,6 +324,7 @@ export async function ensureSupplierStock(listingId: string, qty: number) {
     const r = await call<{ order_id?: string | number; accounts?: string[] }>('/purchase', { method: 'POST', body: JSON.stringify({ slug: listing.supplierRef, quantity: need }) }, 25_000);
     const added = await addAccounts(listing, String(r?.order_id ?? ''), r?.accounts ?? []);
     await prisma.listing.update({ where: { id: listing.id }, data: { supplierStock: { decrement: Math.min(listing.supplierStock, need) } } });
+    later(() => checkSupplierBalance().then(() => undefined));
     if (added < need) throw new BuyError('This product is being restocked. Please try again in a minute.');
   } catch (e) {
     if (e instanceof BuyError) throw e;
@@ -306,7 +336,10 @@ export async function ensureSupplierStock(listingId: string, qty: number) {
         ? `YoungPG did not answer while buying ${need} × ${listing.title}. Open Admin → Supplier and press “Recover missed orders”.`
         : `YoungPG refused to sell ${need} × ${listing.title}: ${err.message}`,
     });
-    if (/balance/i.test(err.message)) throw new BuyError('This product is temporarily unavailable. Please try again later.');
+    if (/balance/i.test(err.message)) {
+      later(() => checkSupplierBalance({ failed: true }).then(() => undefined));
+      throw new BuyError('This product is temporarily unavailable. Please try again later.');
+    }
     if (/stock/i.test(err.message)) {
       await prisma.listing.update({ where: { id: listing.id }, data: { supplierStock: 0 } });
       throw new BuyError('Out of stock.');

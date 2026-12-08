@@ -95,6 +95,7 @@ model User {
   apiKeys        ApiKey[]
   resellerTxs    ResellerTx[]
   payments       Payment[]
+  pushSubscriptions PushSubscription[]
   createdAt      DateTime      @default(now())
 
   @@index([createdAt])
@@ -685,4 +686,17 @@ model OrderProblem {
 
   @@index([storeId, status])
   @@index([status, createdAt])
+}
+
+/// A phone or browser that asked for notifications (new sales, plan payments, withdrawals…)
+model PushSubscription {
+  id        String   @id @default(cuid())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

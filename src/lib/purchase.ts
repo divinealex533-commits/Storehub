@@ -1,4 +1,6 @@
 import { Prisma } from '@prisma/client';
+import { notifyStoreOwner } from './push';
+import { naira } from './format';
 import { prisma } from './db';
 import { features, type StoreState } from './plans';
 import { getSettings } from './settings';
@@ -106,7 +108,7 @@ export async function buyWithWallet(opts: {
     await ensureSupplierStock(listing.id, quantity);
   }
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const paid = await tx.customer.updateMany({ where: { id: customerId, storeId: store.id, balance: { gte: total } }, data: { balance: { decrement: total } } });
     if (!paid.count) throw new BuyError('Your wallet balance is too low. Top up first.');
     const ids = await takeCredentials(tx, listing.id, quantity, 'SOLD', null);
@@ -119,6 +121,18 @@ export async function buyWithWallet(opts: {
     });
     if (couponId) await tx.coupon.update({ where: { id: couponId }, data: { uses: { increment: 1 } } });
     return { credentialIds: ids, total, title: listing.title };
+  });
+  notifySale(store.id, listing.title, quantity, total - commission * quantity);
+  return result;
+}
+
+/** 💰 on the seller's phone for every sale. */
+function notifySale(storeId: string, title: string, quantity: number, earned: number) {
+  notifyStoreOwner(storeId, {
+    title: `💰 New sale: ${naira(earned)}`,
+    body: `${quantity > 1 ? `${quantity} × ` : ''}${title}`,
+    url: '/dashboard/orders',
+    tag: 'sale',
   });
 }
 
@@ -174,7 +188,8 @@ export async function completeCheckout(checkoutId: string) {
     // Paid: now buy the supplier product. If the supplier can't sell, the step below refunds the wallet.
     await ensureSupplierStock(pre.listingId, pre.quantity - pre._count.credentials).catch(() => undefined);
   }
-  return prisma.$transaction(async (tx) => {
+  let sale: { storeId: string; title: string; quantity: number; earned: number } | null = null;
+  const outcome = await prisma.$transaction(async (tx) => {
     const c = await tx.checkout.findUnique({ where: { id: checkoutId }, include: { credentials: { select: { id: true, status: true } }, listing: { select: { title: true } } } });
     if (!c || c.status === 'COMPLETED' || c.status === 'REFUNDED') return 'done' as const;
     let ids = c.credentials.filter((x) => x.status === 'RESERVED').map((x) => x.id);
@@ -196,8 +211,14 @@ export async function completeCheckout(checkoutId: string) {
     await creditSeller(tx, c.storeId, c.amount, commission * ids.length);
     if (c.couponId) await tx.coupon.updateMany({ where: { id: c.couponId }, data: { uses: { increment: 1 } } });
     await tx.checkout.update({ where: { id: c.id }, data: { status: 'COMPLETED', paidAt: new Date() } });
+    sale = { storeId: c.storeId, title: c.listing.title, quantity: ids.length, earned: (c.unitPrice - commission) * ids.length };
     return 'completed' as const;
   });
+  if (sale) {
+    const x = sale as { storeId: string; title: string; quantity: number; earned: number };
+    notifySale(x.storeId, x.title, x.quantity, x.earned);
+  }
+  return outcome;
 }
 
 /** A wallet top-up was paid online: credit the customer, and pay the referrer's bonus on a first top-up. */
@@ -256,7 +277,7 @@ export async function buyAsReseller(userId: string, listingId: string, quantity:
     await ensureSupplierStock(listing.id, quantity);
   }
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, name: true } });
     const paid = await tx.user.updateMany({ where: { id: userId, role: 'RESELLER', balance: { gte: total } }, data: { balance: { decrement: total } } });
     if (!paid.count) throw new BuyError('Your API wallet balance is too low. Top up first.');
@@ -269,4 +290,6 @@ export async function buyAsReseller(userId: string, listingId: string, quantity:
     await tx.resellerTx.create({ data: { userId, type: 'purchase', amount: -total, description: `${quantity} × ${listing.title} (${listing.store.name})` } });
     return { credentialIds: ids, total, unit, title: listing.title, storeName: listing.store.name, customerId: customer.id };
   });
+  notifySale(listing.storeId, listing.title, quantity, total - commission * quantity);
+  return result;
 }

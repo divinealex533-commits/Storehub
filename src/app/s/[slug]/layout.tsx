@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { scheduleSupplierSync } from '@/lib/supplierAuto';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Metadata } from 'next';
+import CheckoutReminder, { type Reminder } from '@/components/CheckoutReminder';
+import { naira } from '@/lib/format';
 import { Home, Search, ShieldCheck, User, Wallet } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { getCustomer } from '@/lib/customerAuth';
@@ -34,6 +36,28 @@ export default async function StoreLayout({ children, params }: { children: Reac
   const accent = premium ? store.accentColor : DEFAULT_STORE_ACCENT;
   const closed = !f.live || owner?.banned;
   const home = base || '/';
+
+  // A buyer who started paying but didn't finish: remind them across the store.
+  let reminder: Reminder | null = null;
+  if (customer && !closed) {
+    const now = new Date();
+    const pending = await prisma.checkout.findFirst({
+      where: { customerId: customer.id, status: 'AWAITING_PAYMENT', expiresAt: { gt: now } },
+      orderBy: { createdAt: 'desc' },
+      select: { reference: true, amount: true, quantity: true, expiresAt: true, listing: { select: { title: true } } },
+    });
+    if (pending) {
+      reminder = { kind: 'pending', reference: pending.reference, title: `${pending.quantity > 1 ? `${pending.quantity} × ` : ''}${pending.listing.title}`, amount: naira(pending.amount), href: `${base}/checkout/${pending.reference}`, expiresAt: pending.expiresAt.getTime() };
+    } else {
+      const lost = await prisma.checkout.findFirst({
+        where: { customerId: customer.id, status: 'EXPIRED', createdAt: { gt: new Date(now.getTime() - 24 * 3_600_000) }, listing: { active: true, hiddenByAdmin: false } },
+        orderBy: { createdAt: 'desc' },
+        select: { reference: true, amount: true, createdAt: true, listingId: true, listing: { select: { title: true } } },
+      });
+      const boughtSince = lost ? await prisma.order.count({ where: { customerId: customer.id, listingId: lost.listingId, createdAt: { gt: lost.createdAt } } }) : 0;
+      if (lost && !boughtSince) reminder = { kind: 'expired', reference: lost.reference, title: lost.listing.title, amount: naira(lost.amount), href: `${base}/p/${lost.listingId}` };
+    }
+  }
   const site = process.env.SITE_URL ?? '';
 
   const logo = premium && store.logoAt ? (
@@ -109,6 +133,8 @@ export default async function StoreLayout({ children, params }: { children: Reac
           )}
         </div>
       </header>
+
+      {reminder && <CheckoutReminder r={reminder} />}
 
       <main className={`relative flex-1 ${plus && !closed ? 'pb-20 md:pb-0' : ''}`}>
         {closed ? (

@@ -4,12 +4,13 @@ import type { NavItem } from '@/components/SideNav';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
+import { supplierState } from '@/lib/supplier';
 
 export const metadata = { title: { default: 'Admin', template: '%s · Admin' } };
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const admin = await requireAdmin();
-  const [s, subs, domains, withdrawals, blocked, keyRequests, problems] = await Promise.all([
+  const [s, subs, domains, withdrawals, blocked, keyRequests, problems, ypg] = await Promise.all([
     getSettings(),
     prisma.subscription.count({ where: { status: 'PENDING' } }),
     prisma.domainRequest.count({ where: { status: { in: ['REQUESTED', 'PURCHASED'] } } }),
@@ -17,7 +18,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     prisma.store.count({ where: { reportBlocked: true } }),
     prisma.apiKey.count({ where: { approved: false, rejectedAt: null, revokedAt: null } }),
     prisma.orderProblem.count({ where: { status: 'ESCALATED' } }),
+    supplierState(),
   ]);
+  const ypgLow = ypg.lastBalance !== undefined && ypg.lastBalance < s.supplierLowBalance * 100 ? 1 : 0;
   const items: NavItem[] = [
     { href: '/admin', label: 'Overview', icon: '🏠', exact: true, group: 'Dashboard' },
     { href: '/admin/activity', label: 'Activity log', icon: '📜', group: 'Dashboard' },
@@ -32,7 +35,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: '/admin/chat', label: 'Sellers chat', icon: '💬', group: 'Stores' },
     { href: '/admin/products', label: 'Products & logs', icon: '🔑', group: 'Products' },
     { href: '/admin/orders', label: 'Orders', icon: '🧾', group: 'Products' },
-    { href: '/admin/supplier', label: 'Supplier (YoungPG)', icon: '🔗', group: 'Products' },
+    { href: '/admin/supplier', label: 'Supplier (YoungPG)', icon: '🔗', badge: ypgLow, group: 'Products' },
     { href: '/admin/categories', label: 'Categories', icon: '🏷️', group: 'Products' },
     { href: '/admin/api', label: 'Marketplace API', icon: '🧩', badge: keyRequests, group: 'Products' },
     { href: '/admin/security', label: 'Security', icon: '🔐', badge: admin.totpEnabled ? 0 : 1, group: 'Site' },

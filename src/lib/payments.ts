@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { notifyAdmins } from './push';
 import type { Payment, PaymentProvider, PaymentPurpose, Plan } from '@prisma/client';
 import { prisma } from './db';
 import { logActivity } from './activity';
@@ -189,6 +190,7 @@ async function deliver(p: Payment) {
       data: { storeId: p.storeId, plan: p.plan, amount: p.amount, days: PLANS[p.plan].days, method: 'online', senderName: via, status: 'APPROVED', reviewedAt: new Date(), periodStart: start, periodEnd: end },
     });
     await logActivity({ storeId: p.storeId, actor: 'seller', action: 'subscription.paid', detail: `Paid the ${PLANS[p.plan].name} plan via ${via} (active until ${end.toDateString()}).` });
+    notifyAdmins({ title: `🎉 Plan paid: ₦${(p.amount / 100).toLocaleString()}`, body: `A seller paid the ${PLANS[p.plan].name} plan via ${via}.`, url: '/admin/subscriptions', tag: 'plan' });
   } else if (p.purpose === 'RESELLER_TOPUP' && p.userId) {
     const u = await prisma.user.update({ where: { id: p.userId }, data: { balance: { increment: p.amount } } });
     await prisma.resellerTx.create({ data: { userId: p.userId, type: 'topup', amount: p.amount, description: `Wallet top-up via ${via}` } });

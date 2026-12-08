@@ -31,6 +31,19 @@ export async function saveSupplierMarkup(_: FormState, fd: FormData): Promise<Fo
   return { ok: `Markup set to ₦${markup.toLocaleString()}. ${n} product prices updated.` };
 }
 
+/** The YoungPG balance below which the admin gets warned. */
+export async function saveSupplierAlert(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const limit = Math.round(Number(fd.get('limit')));
+  if (!Number.isFinite(limit) || limit < 0 || limit > 100_000_000) return { error: 'Enter an amount in naira, e.g. 20000.' };
+  const current = await getSettings();
+  const next = { ...current, supplierLowBalance: limit };
+  await prisma.setting.upsert({ where: { key: 'site' }, create: { key: 'site', value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
+  revalidateTag('settings');
+  revalidatePath('/admin', 'layout');
+  return { ok: `You'll be warned when YoungPG drops below ₦${limit.toLocaleString()}.` };
+}
+
 export async function recoverSupplierOrders(_: FormState, _fd: FormData): Promise<FormState> {
   await requireAdmin();
   try {

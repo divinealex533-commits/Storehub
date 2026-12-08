@@ -326,6 +326,7 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
     problemWindowHours: Math.min(720, Math.max(1, Math.round(num('problemWindowHours', current.problemWindowHours)))),
     sellerReplyHours: Math.min(168, Math.max(1, Math.round(num('sellerReplyHours', current.sellerReplyHours)))),
     supplierMarkup: current.supplierMarkup,
+    supplierLowBalance: current.supplierLowBalance,
     flutterwave: fd.get('flutterwave') === 'on',
     paystack: fd.get('paystack') === 'on',
     commissionPercent: (() => {

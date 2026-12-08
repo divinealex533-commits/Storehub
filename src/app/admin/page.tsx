@@ -1,11 +1,12 @@
 import Link from 'next/link';
+import PushToggle from '@/components/PushToggle';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { formatDate, naira, timeAgo } from '@/lib/format';
 import { PLAN_ORDER, PLANS } from '@/lib/plans';
 import { daily, windowStart } from '@/lib/series';
 import { getSettings, whatsappLink } from '@/lib/settings';
-import { supplierBalance, supplierConfigured } from '@/lib/supplier';
+import { checkSupplierBalance, supplierConfigured } from '@/lib/supplier';
 import BarChart from '@/components/BarChart';
 import Avatar from '@/components/ui/Avatar';
 import EmptyState from '@/components/ui/EmptyState';
@@ -64,7 +65,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
     prisma.payment.groupBy({ by: ['status'], where: { createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } }, _count: true, _sum: { amount: true } }),
     prisma.store.findMany({ where: { activeUntil: { gt: now, lt: soon }, suspended: false }, orderBy: { activeUntil: 'asc' }, take: 8, include: { owner: { select: { name: true, phone: true } } } }),
     prisma.activity.findMany({ orderBy: { createdAt: 'desc' }, take: 10 }),
-    supplierConfigured() ? supplierBalance() : Promise.resolve(null),
+    supplierConfigured() ? checkSupplierBalance() : Promise.resolve(null),
   ]);
 
   const [storeNames, listingNames] = await Promise.all([
@@ -115,6 +116,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
   const successRate = total7 ? Math.round(((ok7?._count ?? 0) / total7) * 100) : 0;
   const maxStore = Math.max(1, ...topStores.map((t) => t._sum.amount ?? 0));
 
+  const ypgLow = ypgBalance !== null && ypgBalance < s.supplierLowBalance * 100;
   const actions = [
     { n: pendingSubs, label: 'Plan payments to approve', href: '/admin/subscriptions', icon: '💳' },
     { n: pendingWithdrawals._count, label: `Withdrawals to pay (${naira(pendingWithdrawals._sum.amount ?? 0)})`, href: '/admin/withdrawals', icon: '💸' },
@@ -122,6 +124,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
     { n: domainReqs, label: 'Domain requests', href: '/admin/domains', icon: '🌐' },
     { n: blocked, label: 'Stores paused by reports', href: '/admin/reports', icon: '🚩' },
     { n: keyReqs, label: 'API keys to approve', href: '/admin/api', icon: '🧩' },
+    { n: ypgLow ? 1 : 0, label: `YoungPG balance low (${naira(ypgBalance ?? 0)}): top up`, href: '/admin/supplier', icon: '🔋' },
     { n: unfinished, label: 'Unfinished payments (24h)', href: '/admin/payments?status=PENDING', icon: '🛟' },
   ].filter((a) => a.n > 0);
 
@@ -163,6 +166,8 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
       ) : (
         <p className="card flex items-center gap-3 p-4 text-sm text-success"><span aria-hidden="true">✅</span> Nothing waiting for you. All caught up.</p>
       )}
+
+      <PushToggle what="Plan payments to approve, withdrawal requests, bad logs sent to you, sales in your official store and a low YoungPG balance." />
 
       {/* Range */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -224,10 +229,10 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
             <div className="flex justify-between gap-3"><dt className="text-muted">In API resellers’ wallets</dt><dd className="font-semibold text-white">{naira(resellerWallets._sum.balance ?? 0)}</dd></div>
             <div className="flex justify-between gap-3 border-t border-line pt-3">
               <dt className="text-muted">YoungPG wallet</dt>
-              <dd className={`font-semibold ${ypgBalance !== null && ypgBalance < 1_000_000 ? 'text-warn' : 'text-white'}`}>{ypgBalance === null ? '—' : naira(ypgBalance)}</dd>
+              <dd className={`font-semibold ${ypgLow ? 'text-warn' : 'text-white'}`}>{ypgBalance === null ? '—' : naira(ypgBalance)}</dd>
             </div>
           </dl>
-          {ypgBalance !== null && ypgBalance < 1_000_000 && <Link href="/admin/supplier" className="mt-3 block text-xs text-warn">Low: top up YoungPG so supplier sales don’t fail →</Link>}
+          {ypgLow && <Link href="/admin/supplier" className="mt-3 block text-xs text-warn">Low: top up YoungPG so supplier sales don’t fail →</Link>}
         </section>
         <section className="card p-6">
           <h2 className="text-lg font-semibold text-white">Payments (7 days)</h2>

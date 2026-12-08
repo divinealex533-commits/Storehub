@@ -20,6 +20,7 @@ import { getSettings } from '@/lib/settings';
 import { cleanDomain } from '@/lib/store';
 import { themeStyleOf } from '@/lib/storeTier';
 import { logActivity } from '@/lib/activity';
+import { notifyAdmins } from '@/lib/push';
 import type { FormState } from './types';
 
 const kobo = (n: number) => Math.round(n * 100);
@@ -63,6 +64,7 @@ export async function submitSubscription(_: FormState, fd: FormData): Promise<Fo
       proofType: img.image.type,
     },
   });
+  notifyAdmins({ title: `🧾 Plan payment to approve`, body: `${store.name} sent ₦${settings.prices[plan].toLocaleString()} for the ${PLANS[plan].name} plan.`, url: '/admin/subscriptions', tag: 'plan' });
   await logActivity({ storeId: store.id, actor: 'seller', actorName: store.name, action: 'subscription.paid', detail: `${store.name} paid for the ${PLANS[plan].name} plan (waiting for approval).` });
   done();
   return { ok: 'Payment sent for approval. Your store opens as soon as the admin confirms it.' };
@@ -140,6 +142,7 @@ export async function requestWithdrawal(_: FormState, fd: FormData): Promise<For
     return { error: e instanceof BuyError ? e.message : 'Something went wrong.' };
   }
   await logActivity({ storeId: store.id, actor: 'seller', actorName: store.name, action: 'withdrawal.requested', detail: `${store.name} asked to withdraw ${naira(amount)}.` });
+  notifyAdmins({ title: `💸 Withdrawal request: ${naira(amount)}`, body: `${store.name} wants to be paid to ${store.bankName}.`, url: '/admin/withdrawals', tag: 'withdrawal' });
   done();
   return { ok: `Withdrawal of ${naira(amount)} requested. You'll be paid into ${store.bankName} ${store.accountNumber}.` };
 }

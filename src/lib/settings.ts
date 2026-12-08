@@ -33,6 +33,8 @@ export type SiteSettings = {
   problemWindowHours: number;
   /** Your profit on each supplier (YoungPG) product, in naira added to their price */
   supplierMarkup: number;
+  /** Warn the admin when the YoungPG wallet drops below this (naira) */
+  supplierLowBalance: number;
   /** How long a seller has to replace or refund before the buyer can ask the admin (hours) */
   sellerReplyHours: number;
 };
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   minWithdrawal: 1_000,
   problemWindowHours: 24,
   supplierMarkup: 2_500,
+  supplierLowBalance: 20_000,
   sellerReplyHours: 24,
 };
 
