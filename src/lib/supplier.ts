@@ -117,15 +117,48 @@ type YpgListing = {
   platform?: string;
 };
 
-/** Products we never sell: stolen or hacked accounts and payment data (see the Terms). */
-const BLOCKED = /\b(hack(ed|s)?|stolen|crack(ed)?|card(ed|ing)|phish(ed|ing)?|leak(ed)?|fullz|cvv|dumps?|bank\s*logs?|cc\s*logs?|compromised|stealer)\b/i;
-export const isBlockedProduct = (title: string, description = '') => BLOCKED.test(`${title} ${description}`);
+/**
+ * Products we never sell (see the Terms): hacked/stolen/cracked accounts, other people's logins
+ * ("don't change password"), payment data, and scam/fraud tools (fake bank balances, scam "formats"
+ * and "updates", voice cloning, undressing/nudify tools, fake proof editing).
+ */
+const BLOCKED = [
+  /\b(hack(ed|s)?|stolen|crack(ed)?|card(ed|ing)|phish(ed|ing)?|leak(ed)?|fullz|cvv|dumps?|bank\s*logs?|cc\s*logs?|compromised|stealer)\b/i,
+  /don'?t\s+(change|edit)\s+(the\s+)?(password|log|login|details)/i,
+  /\b(fake\s+bank|bank\s+balance|fake\s+(alert|receipt|id|proof)|formats?\b|tutorials?\b|update\b|scripts?\b)/i,
+  /(undress|cloth(es|ing)?\s*remov|nudif|deep\s*fake|voice\s*clon|clone\s+any)/i,
+  /(convince\s+your|working\s+client|paper\s+holding|client\s+proof)/i,
+];
+export const isBlockedProduct = (title: string, description = '') => BLOCKED.some((r) => r.test(`${title} ${description}`));
 
 /** A short platform label from the product title, e.g. "LinkedIn", "Discord". */
 const PLATFORMS = ['Instagram', 'Facebook', 'TikTok', 'Twitter', 'LinkedIn', 'Discord', 'Telegram', 'WhatsApp', 'YouTube', 'Snapchat', 'Reddit', 'Pinterest', 'Gmail', 'Outlook', 'Hotmail', 'Yahoo', 'Zoho', 'iCloud', 'Amazon', 'Apple', 'Netflix', 'Spotify', 'ChatGPT', 'Google Voice', 'TextNow', 'Linode', 'VPN', 'Proxy', 'Gift Card', 'Virtual Card'];
 function platformOf(title: string) {
   const low = title.toLowerCase();
   return PLATFORMS.find((p) => low.includes(p.toLowerCase())) ?? (/\bx\b/i.test(title) ? 'Twitter' : 'Accounts');
+}
+
+/** Sorting supplier products into the site's categories by their title (first match wins). */
+const CATEGORY_RULES: { name: string; emoji: string; test: RegExp }[] = [
+  { name: 'Instagram', emoji: '📸', test: /\b(instagram|ig)\b/i },
+  { name: 'Facebook', emoji: '📘', test: /\b(facebook|faceb00k|fb)\b/i },
+  { name: 'TikTok', emoji: '🎵', test: /tik\s*tok/i },
+  { name: 'Twitter / X', emoji: '🐦', test: /\btwitter\b|\bx\s+accounts?\b/i },
+  { name: 'YouTube', emoji: '📺', test: /youtube/i },
+  { name: 'LinkedIn', emoji: '💼', test: /linkedin/i },
+  { name: 'Reddit', emoji: '👽', test: /reddit/i },
+  { name: 'Texting apps', emoji: '💬', test: /textnow|talkatone|textplus|text\s*free|google\s*voice|\bgv\b|whatsapp|\bsms\s+number/i },
+  { name: 'VPN & tools', emoji: '🛡️', test: /\bvpn\b/i },
+  { name: 'Cloud & proxies', emoji: '☁️', test: /proxy|proxies|\bcloud\b|vps|azure|linode|vultr|kamatera|ovh|oracle/i },
+  { name: 'Gift cards', emoji: '🎁', test: /gift\s*card|virtual\s*card|prepaid|e-?reward/i },
+  { name: 'Streaming & AI', emoji: '🎬', test: /netflix|showmax|prime\s*video|spotify|disney|hbo|chatgpt|openai|perplexity|meta\s*ai|telegram\s*premium|\bai\b/i },
+  { name: 'Shopping accounts', emoji: '🛒', test: /amazon|walmart|shein|ebay|aliexpress|temu/i },
+  { name: 'More social media', emoji: '🌐', test: /discord|snapchat|pinterest|tumblr|\bpof\b|tagged|meet\s*me|tinder|bumble|badoo|telegram/i },
+  { name: 'Email accounts', emoji: '✉️', test: /gmail|outlook|hotmail|yahoo|mail\.com|zoho|haromail|icloud|apple\s*id|\bemail\s+accounts?\b|\bmail\b/i },
+];
+
+function categoryRuleFor(title: string) {
+  return CATEGORY_RULES.find((r) => r.test.test(title)) ?? null;
 }
 
 const nameOf = (v: unknown) => (typeof v === 'string' ? v : v && typeof v === 'object' && 'name' in v ? String((v as { name?: unknown }).name ?? '') : '');
@@ -140,7 +173,16 @@ export async function syncSupplier(opts: { force?: boolean } = {}) {
 
   try {
     const store = await officialStore();
-    const categories = await prisma.category.findMany();
+    let categories = await prisma.category.findMany();
+    // Make sure every category the rules use exists (added after the admin's own ones)
+    let order = Math.max(0, ...categories.map((c) => c.order)) + 1;
+    for (const r of CATEGORY_RULES) {
+      if (!categories.some((c) => c.name.toLowerCase() === r.name.toLowerCase())) {
+        await prisma.category.create({ data: { name: r.name, emoji: r.emoji, order: order++ } }).catch(() => undefined);
+      }
+    }
+    categories = await prisma.category.findMany();
+    const byName = (n: string) => categories.find((c) => c.name.toLowerCase() === n.toLowerCase())?.id ?? null;
     const catFor = (names: string[]) => {
       for (const n of names) {
         const low = n.toLowerCase();
@@ -182,12 +224,19 @@ export async function syncSupplier(opts: { force?: boolean } = {}) {
           title,
           platform: (it.platform || sub || cat || platformOf(title)).slice(0, 40),
           description: String(it.description ?? '').slice(0, 4000),
-          categoryId: catFor([cat, sub, title]),
+          categoryId: (categoryRuleFor(title) && byName(categoryRuleFor(title)!.name)) || catFor([cat, sub]),
           price,
           supplierCost: cost,
           supplierStock: stock,
         },
-        update: { supplierCost: cost, supplierStock: stock, price, title, ...(!it.platform && !sub && !cat ? { platform: platformOf(title) } : {}) },
+        update: {
+          supplierCost: cost,
+          supplierStock: stock,
+          price,
+          title,
+          ...(!it.platform && !sub && !cat ? { platform: platformOf(title) } : {}),
+          ...(categoryRuleFor(title) ? { categoryId: byName(categoryRuleFor(title)!.name) } : {}),
+        },
       });
     }
     // Products YoungPG no longer lists (or that we never sell): sold out and hidden
