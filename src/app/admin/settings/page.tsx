@@ -28,7 +28,7 @@ export default async function SettingsPage() {
             {input('telegram', 'Telegram (username or link)', s.telegram)}
             {input('whatsappChannel', 'WhatsApp channel link (shown in the footer)', s.whatsappChannel, { placeholder: 'https://whatsapp.com/channel/…' })}
             {input('numbersUrl', 'Your numbers / OTP website (shown on the home page)', s.numbersUrl, { placeholder: 'https://www.deedeeverify.co' })}
-            {input('boostingUrl', 'Your boosting website (shown on the home page)', s.boostingUrl, { placeholder: 'https://yourboostingsite.com' })}
+            {input('boostingUrl', 'Your boosting website (shown on the home page)', s.boostingUrl, { placeholder: 'https://www.elmaboost.space' })}
             {input('supportEmail', 'Support email', s.supportEmail, { type: 'email' })}
             {input('announcement', 'Announcement bar on the main site (optional)', s.announcement, { maxLength: 200 })}
           </div>

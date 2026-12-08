@@ -9,6 +9,7 @@ import { storeHref } from '@/lib/store';
 import { openReportsWhere } from '@/lib/reports';
 import { daily, windowStart } from '@/lib/series';
 import BarChart from '@/components/BarChart';
+import BoostBanner from '@/components/BoostBanner';
 import CopyButton from '@/components/CopyButton';
 import ListingThumb from '@/components/ListingThumb';
 import Avatar from '@/components/ui/Avatar';
@@ -172,6 +173,8 @@ export default async function SellerOverview({ searchParams }: { searchParams: P
           </div>
         </div>
       </section>
+
+      <BoostBanner url={s.boostingUrl} />
 
       {/* Attention */}
       {todo.length > 0 && (

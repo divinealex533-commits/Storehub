@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import OurPlatforms from '@/components/OurPlatforms';
+import BoostBanner from '@/components/BoostBanner';
 import { stockOf } from '@/lib/stock';
 import CategoryIcon from '@/components/CategoryIcon';
 import { Check, Minus } from 'lucide-react';
@@ -152,6 +153,9 @@ export default async function Home() {
           <DashboardPreview />
         </div>
       </section>
+
+      {/* ── Sister boosting website ───────── */}
+      <div className="container-x pt-2 pb-6"><BoostBanner url={s.boostingUrl} /></div>
 
       {/* ── Platforms marquee ──────────────── */}
       <section aria-label="What sellers sell" className="fade-x overflow-hidden border-t border-line py-5">

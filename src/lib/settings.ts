@@ -44,7 +44,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   telegram: '',
   whatsappChannel: 'https://whatsapp.com/channel/0029VbE1thrJUM2fmdHs7P0z',
   numbersUrl: 'https://www.deedeeverify.co',
-  boostingUrl: 'https://glow-boost-two.vercel.app',
+  boostingUrl: 'https://www.elmaboost.space',
   supportEmail: '',
   announcement: '',
   prices: { STARTER: PLANS.STARTER.defaultPrice, STANDARD: PLANS.STANDARD.defaultPrice, PRO: PLANS.PRO.defaultPrice },
