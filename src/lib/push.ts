@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { decrypt, encrypt } from './crypto';
 import { newVapidKeys, sendPush, type VapidKeys } from './webpush';
@@ -31,15 +32,16 @@ export async function vapidKeys(): Promise<VapidKeys> {
 
 const subject = () => `mailto:${process.env.PUSH_CONTACT_EMAIL ?? 'admin@resellers.com'}`;
 
-async function deliver(where: { userId?: string; user?: { role: 'ADMIN' } }, msg: PushMessage, codes: (number | string)[] = []) {
-  const subs = await prisma.pushSubscription.findMany({ where, take: 50 });
+async function deliver(where: Prisma.PushSubscriptionWhereInput, msg: PushMessage, codes: (number | string)[] = [], take = 50) {
+  const subs = await prisma.pushSubscription.findMany({ where, take });
   if (!subs.length) return 0;
   let ok = 0;
   const keys = await vapidKeys();
   await Promise.all(
     subs.map(async (s) => {
       try {
-        const status = await sendPush(s, msg, keys, subject());
+        // Customers' links are relative to their store (main site path or the store's own domain)
+        const status = await sendPush(s, s.home ? { ...msg, url: s.home.replace(/\/$/, '') + (msg.url ?? '/') } : msg, keys, subject());
         codes.push(status);
         if (status >= 200 && status < 300) ok++;
         if (status === 404 || status === 410) await prisma.pushSubscription.delete({ where: { id: s.id } }).catch(() => undefined);
@@ -53,9 +55,11 @@ async function deliver(where: { userId?: string; user?: { role: 'ADMIN' } }, msg
 }
 
 /** Sends a test notification right now; returns how many phones accepted it. */
-export async function sendTestPush(userId: string) {
+export async function sendTestPush(who: { userId: string } | { customerId: string }) {
   const codes: (number | string)[] = [];
-  const sent = await deliver({ userId }, { title: '🔔 Notifications work!', body: 'You’ll get alerts like this for sales, payments and withdrawals.', url: '/', tag: 'test' }, codes);
+  const customer = 'customerId' in who;
+  const body = customer ? 'You’ll get alerts when your order is ready, your wallet is topped up and new stock arrives.' : 'You’ll get alerts like this for sales, payments and withdrawals.';
+  const sent = await deliver(who, { title: '🔔 Notifications work!', body, url: customer ? '/account' : '/', tag: 'test' }, codes);
   return { sent, codes };
 }
 
@@ -70,6 +74,16 @@ export function later(fn: () => Promise<unknown>) {
 
 export function notifyUser(userId: string, msg: PushMessage) {
   later(() => deliver({ userId }, msg));
+}
+
+/** A store's customer (url is relative to their store, e.g. "/account?tab=orders"). */
+export function notifyCustomer(customerId: string, msg: PushMessage) {
+  later(() => deliver({ customerId }, msg));
+}
+
+/** Every customer of a store who turned notifications on (e.g. "new stock just arrived"). */
+export function notifyStoreCustomers(storeId: string, msg: PushMessage) {
+  later(() => deliver({ customer: { storeId, banned: false } }, msg, [], 500));
 }
 
 export function notifyAdmins(msg: PushMessage) {

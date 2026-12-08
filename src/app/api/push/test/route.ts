@@ -13,6 +13,6 @@ export async function POST(req: NextRequest) {
   const s = await getSession();
   const u = s ? await prisma.user.findUnique({ where: { id: s.uid }, select: { id: true, banned: true, sessionVersion: true } }) : null;
   if (!u || u.banned || (s!.sv ?? 0) !== u.sessionVersion) return NextResponse.json({ error: 'Log in first.' }, { status: 401 });
-  const { sent, codes } = await sendTestPush(u.id);
+  const { sent, codes } = await sendTestPush({ userId: u.id });
   return NextResponse.json({ sent, codes });
 }

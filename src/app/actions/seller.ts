@@ -20,7 +20,7 @@ import { getSettings } from '@/lib/settings';
 import { cleanDomain } from '@/lib/store';
 import { themeStyleOf } from '@/lib/storeTier';
 import { logActivity } from '@/lib/activity';
-import { notifyAdmins } from '@/lib/push';
+import { notifyAdmins, notifyStoreCustomers } from '@/lib/push';
 import type { FormState } from './types';
 
 const kobo = (n: number) => Math.round(n * 100);
@@ -331,7 +331,16 @@ export async function deleteListing(fd: FormData) {
 
 async function ownListing(storeId: string, fd: FormData) {
   const id = String(fd.get('listingId') ?? '');
-  return prisma.listing.findFirst({ where: { id, storeId }, select: { id: true } });
+  return prisma.listing.findFirst({
+    where: { id, storeId },
+    select: { id: true, title: true, price: true, active: true, hiddenByAdmin: true, _count: { select: { credentials: { where: { status: 'AVAILABLE' } } } } },
+  });
+}
+
+/** A sold-out product got new logs: tell the store's customers (those with notifications on). */
+function announceRestock(storeId: string, storeName: string, listing: { id: string; title: string; price: number; active: boolean; hiddenByAdmin: boolean; _count: { credentials: number } }, added: number) {
+  if (listing._count.credentials > 0 || !added || !listing.active || listing.hiddenByAdmin) return;
+  notifyStoreCustomers(storeId, { title: `🆕 Back in stock at ${storeName}`, body: `${listing.title}: ${naira(listing.price)}. ${added} available now, first come first served.`, url: `/p/${listing.id}`, tag: `restock-${listing.id}` });
 }
 
 export async function addCredential(_: FormState, fd: FormData): Promise<FormState> {
@@ -343,6 +352,7 @@ export async function addCredential(_: FormState, fd: FormData): Promise<FormSta
   if ('error' in r) return r;
   await prisma.credential.createMany({ data: r.rows.map((row) => ({ ...row, storeId: s.store.id, listingId: listing.id })) });
   await logActivity({ storeId: s.store.id, actor: 'seller', actorName: s.store.name, action: 'logs.added', detail: `${s.store.name} added ${r.rows.length} log${r.rows.length === 1 ? '' : 's'}.` });
+  announceRestock(s.store.id, s.store.name, listing, r.rows.length);
   done();
   return { ok: r.rows.length === 1 ? `Added “${r.rows[0]!.login}” to the pool.` : `Added ${r.rows.length} logs to the pool.` };
 }
@@ -357,6 +367,7 @@ export async function addBulk(_: FormState, fd: FormData): Promise<FormState> {
   if (r.rows.length) {
     await prisma.credential.createMany({ data: r.rows.map((row) => ({ ...row, storeId: s.store.id, listingId: listing.id })) });
     await logActivity({ storeId: s.store.id, actor: 'seller', actorName: s.store.name, action: 'logs.added', detail: `${s.store.name} added ${r.rows.length} logs.` });
+    announceRestock(s.store.id, s.store.name, listing, r.rows.length);
   }
   done();
   const parts = [`Added ${r.rows.length} log${r.rows.length === 1 ? '' : 's'}.`];

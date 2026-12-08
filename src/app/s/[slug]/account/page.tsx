@@ -13,6 +13,7 @@ import ApiKeyForm from '@/components/ApiKeyForm';
 import CopyButton from '@/components/CopyButton';
 import ListingThumb from '@/components/ListingThumb';
 import NumbersBanner from '@/components/NumbersBanner';
+import PushToggle from '@/components/PushToggle';
 import PayMethods from '@/components/PayMethods';
 import ProblemPanel from '@/components/ProblemPanel';
 import ProductCard from '@/components/ProductCard';
@@ -190,6 +191,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
             ))}
           </div>
           <NumbersBanner url={numbersUrl} />
+          <PushToggle api="/api/push/customer" extra={{ storeId: store.id, base }} what="Know the moment your order is ready, your wallet is topped up, or sold-out accounts are back in stock." />
           <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
             <section className="card relative overflow-hidden p-6">
               <div aria-hidden="true" className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-20 blur-2xl" style={{ background: level.color }} />

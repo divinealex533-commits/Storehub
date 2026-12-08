@@ -2,6 +2,7 @@ import Link from 'next/link';
 import OurPlatforms from '@/components/OurPlatforms';
 import BoostBanner from '@/components/BoostBanner';
 import NumbersBanner from '@/components/NumbersBanner';
+import TopSellers from '@/components/TopSellers';
 import { stockOf } from '@/lib/stock';
 import CategoryIcon from '@/components/CategoryIcon';
 import { Check, Minus } from 'lucide-react';
@@ -317,6 +318,9 @@ export default async function Home() {
           </div>
         </section>
       )}
+
+      {/* ── Leaderboard ─────────────────────── */}
+      <TopSellers />
 
       {/* ── FAQ ─────────────────────────────── */}
       <OurPlatforms numbersUrl={s.numbersUrl} boostingUrl={s.boostingUrl} />

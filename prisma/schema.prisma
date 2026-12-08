@@ -348,6 +348,8 @@ model Customer {
   reviews        Review[]
   createdAt      DateTime      @default(now())
 
+  pushSubscriptions PushSubscription[]
+
   @@unique([storeId, email])
   @@unique([storeId, resellerId])
   @@index([storeId, createdAt])
@@ -690,13 +692,20 @@ model OrderProblem {
 
 /// A phone or browser that asked for notifications (new sales, plan payments, withdrawals…)
 model PushSubscription {
-  id        String   @id @default(cuid())
-  endpoint  String   @unique
-  p256dh    String
-  auth      String
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  /// A seller, reseller or the admin…
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// …or a store's customer
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// Customers: the store's address on the device ("https://site/s/slug" or "https://their-domain.com"), so taps open the right store
+  home       String    @default("")
+  createdAt  DateTime  @default(now())
 
   @@index([userId])
+  @@index([customerId])
 }

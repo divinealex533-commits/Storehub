@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
   if (!knownPushService(endpoint) || endpoint.length > 1000 || !p256dh || !auth || p256dh.length > 200 || auth.length > 100) {
     return NextResponse.json({ error: 'Bad subscription.' }, { status: 400 });
   }
-  await prisma.pushSubscription.upsert({ where: { endpoint }, create: { endpoint, p256dh, auth, userId: u.id }, update: { p256dh, auth, userId: u.id } });
+  await prisma.pushSubscription.upsert({ where: { endpoint }, create: { endpoint, p256dh, auth, userId: u.id }, update: { p256dh, auth, userId: u.id, customerId: null, home: '' } });
   return NextResponse.json({ ok: true });
 }
 

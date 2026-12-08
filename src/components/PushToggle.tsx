@@ -14,8 +14,9 @@ async function registration() {
   return (await navigator.serviceWorker.getRegistration('/')) ?? navigator.serviceWorker.register('/sw.js');
 }
 
-/** "Turn on notifications" card for sellers and the admin. */
-export default function PushToggle({ what }: { what: string }) {
+/** "Turn on notifications" card for sellers, the admin and (with api="/api/push/customer") store customers. */
+export default function PushToggle({ what, api = '/api/push', extra = {} }: { what: string; api?: string; extra?: Record<string, string> }) {
+  const json = (body: object) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ...extra }) });
   const [state, setState] = useState<State>('loading');
   const [error, setError] = useState('');
   const [test, setTest] = useState('');
@@ -41,11 +42,11 @@ export default function PushToggle({ what }: { what: string }) {
     try {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') return setState(perm === 'denied' ? 'blocked' : 'off');
-      const { publicKey } = (await (await fetch('/api/push')).json()) as { publicKey: string };
+      const { publicKey } = (await (await fetch(`${api}?${new URLSearchParams(extra)}`)).json()) as { publicKey: string };
       const reg = await registration();
       await navigator.serviceWorker.ready;
       const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(publicKey) }));
-      const res = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
+      const res = await fetch(api, json(sub.toJSON()));
       if (!res.ok) throw new Error();
       setState('on');
     } catch {
@@ -60,7 +61,7 @@ export default function PushToggle({ what }: { what: string }) {
       const reg = await registration();
       const sub = await reg.pushManager.getSubscription();
       if (sub) {
-        await fetch('/api/push', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+        await fetch(api, { ...json({ endpoint: sub.endpoint }), method: 'DELETE' });
         await sub.unsubscribe();
       }
     } finally {
@@ -97,7 +98,7 @@ export default function PushToggle({ what }: { what: string }) {
             onClick={async () => {
               setTest('Sending…');
               try {
-                const r = (await (await fetch('/api/push/test', { method: 'POST' })).json()) as { sent?: number; codes?: unknown[] };
+                const r = (await (await fetch(`${api}/test`, json({}))).json()) as { sent?: number; codes?: unknown[] };
                 setTest(r.sent ? 'Sent! Check your phone.' : `Couldn’t reach this phone (${(r.codes ?? []).join(', ') || 'not registered'}). Turn off, then on again.`);
               } catch {
                 setTest('Couldn’t send. Try again.');

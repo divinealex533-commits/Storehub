@@ -11,6 +11,7 @@ import ListingThumb from '@/components/ListingThumb';
 import Locked from '@/components/Locked';
 import PageTitle from '@/components/PageTitle';
 import SubmitButton from '@/components/SubmitButton';
+import ShareProduct from '@/components/ShareProduct';
 
 export const metadata = { title: 'Listing pool' };
 export const dynamic = 'force-dynamic';
@@ -106,6 +107,15 @@ export default async function ListingsPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/dashboard/logs?listing=${l.id}`} className="btn btn-ghost btn-sm">Add logs</Link>
+                    {l.active && !l.hiddenByAdmin && (
+                      <ShareProduct
+                        listingId={l.id}
+                        title={l.title}
+                        price={naira(l.price)}
+                        url={store.customDomain ? `https://${store.customDomain}/p/${l.id}` : `${(process.env.SITE_URL ?? 'https://resellersmarketplace.store').replace(/\/$/, '')}/s/${store.slug}/p/${l.id}`}
+                        label="Share to Status"
+                      />
+                    )}
                     <form action={toggleListing}>
                       <input type="hidden" name="id" value={l.id} />
                       <input type="hidden" name="active" value={String(!l.active)} />

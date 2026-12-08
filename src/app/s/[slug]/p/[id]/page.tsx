@@ -16,6 +16,7 @@ import ListingThumb from '@/components/ListingThumb';
 import PayMethods from '@/components/PayMethods';
 import ProductCard from '@/components/ProductCard';
 import Stars from '@/components/Stars';
+import ShareProduct from '@/components/ShareProduct';
 import StoreFields from '@/components/StoreFields';
 
 export const dynamic = 'force-dynamic';
@@ -170,7 +171,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <div>
             <div className="text-sm font-medium uppercase tracking-wide text-muted">{listing.category ? `${listing.category.emoji} ${listing.category.name} · ` : ''}{listing.platform}</div>
             <h1 className="mt-1 font-display text-2xl font-bold text-white">{listing.title}</h1>
-            <div className="text-store mt-3 font-display text-3xl font-bold text-white">{naira(listing.price)}</div>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <div className="text-store font-display text-3xl font-bold text-white">{naira(listing.price)}</div>
+              <ShareProduct listingId={listing.id} title={listing.title} price={naira(listing.price)} url={base ? `${SITE}/s/${store.slug}/p/${listing.id}` : `https://${store.customDomain}/p/${listing.id}`} />
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <span className={`badge ${stock ? 'bg-[#0F3B2C] text-success' : 'bg-[#3A1520] text-danger'}`}>{stock ? `${stock} in stock` : 'Sold out'}</span>
               {listing._count.orders > 0 && <span className="badge bg-line text-soft">{listing._count.orders} sold</span>}

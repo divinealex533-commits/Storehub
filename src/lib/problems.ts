@@ -1,5 +1,5 @@
 import type { ProblemStatus } from '@prisma/client';
-import { notifyAdmins, notifyStoreOwner } from './push';
+import { notifyAdmins, notifyCustomer, notifyStoreOwner } from './push';
 import { prisma } from './db';
 import { BuyError, releaseExpiredCheckouts, takeCredentials } from './purchase';
 import { ensureSupplierStock } from './supplier';
@@ -59,6 +59,11 @@ export async function openProblem(opts: { customerId: string; storeId: string; o
 }
 
 /** Gives the buyer a fresh log from the same product. storeId limits it to that seller's own reports. */
+/** Tells the buyer (if they turned on notifications) what happened to their report. */
+function tellBuyer(customerId: string, title: string, body: string) {
+  notifyCustomer(customerId, { title, body, url: '/account?tab=orders', tag: 'problem' });
+}
+
 export async function replaceProblem(problemId: string, by: 'seller' | 'admin', storeId?: string) {
   const p0 = await prisma.orderProblem.findFirst({ where: { id: problemId, ...(storeId ? { storeId } : {}) }, select: { storeId: true } });
   if (!p0) throw new BuyError('Report not found.');
@@ -78,6 +83,9 @@ export async function replaceProblem(problemId: string, by: 'seller' | 'admin', 
       throw new BuyError('No logs left for this product. Add more logs to replace it, or refund instead.');
     }
     await tx.orderProblem.update({ where: { id: p.id }, data: { replacementId: ids[0]! } });
+    return p;
+  }).then((p) => {
+    tellBuyer(p.customerId, '🔁 Your bad log was replaced', 'A new login is waiting in My orders.');
     return p;
   });
 }
@@ -108,12 +116,19 @@ export async function refundProblem(problemId: string, by: 'seller' | 'admin', s
       data: { balance: { decrement: o.sellerAmount }, earnedTotal: { decrement: o.sellerAmount }, commissionTotal: { decrement: o.commission } },
     });
     return { ...p, amount: o.amount };
+  }).then((p) => {
+    if (!p.customer.resellerId) tellBuyer(p.customer.id, '💸 Refunded to your wallet', `₦${(p.amount / 100).toLocaleString()} for ${p.order.listing.title} is back in your wallet.`);
+    return p;
   });
 }
 
 /** Seller says the log works. The buyer can then ask the admin. */
 export async function declineProblem(problemId: string, storeId: string, note: string) {
   const r = await prisma.orderProblem.updateMany({ where: { id: problemId, storeId, status: 'OPEN' }, data: { status: 'DECLINED', sellerNote: note.slice(0, 500) } });
+  if (r.count) {
+    const p = await prisma.orderProblem.findUnique({ where: { id: problemId }, select: { customerId: true } });
+    if (p) tellBuyer(p.customerId, 'The seller replied to your report', 'They say the log works. Not solved? You can ask the admin to decide in My orders.');
+  }
   return r.count > 0;
 }
 

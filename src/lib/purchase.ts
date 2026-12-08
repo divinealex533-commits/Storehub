@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { notifyStoreOwner } from './push';
+import { notifyCustomer, notifyStoreOwner } from './push';
 import { naira } from './format';
 import { prisma } from './db';
 import { features, type StoreState } from './plans';
@@ -188,7 +188,8 @@ export async function completeCheckout(checkoutId: string) {
     // Paid: now buy the supplier product. If the supplier can't sell, the step below refunds the wallet.
     await ensureSupplierStock(pre.listingId, pre.quantity - pre._count.credentials).catch(() => undefined);
   }
-  let sale: { storeId: string; title: string; quantity: number; earned: number } | null = null;
+  let sale: { storeId: string; customerId: string; title: string; quantity: number; earned: number } | null = null;
+  let refundedTo: { customerId: string; title: string; amount: number } | null = null;
   const outcome = await prisma.$transaction(async (tx) => {
     const c = await tx.checkout.findUnique({ where: { id: checkoutId }, include: { credentials: { select: { id: true, status: true } }, listing: { select: { title: true } } } });
     if (!c || c.status === 'COMPLETED' || c.status === 'REFUNDED') return 'done' as const;
@@ -201,6 +202,7 @@ export async function completeCheckout(checkoutId: string) {
         await tx.customer.update({ where: { id: c.customerId }, data: { balance: { increment: c.amount } } });
         await tx.walletTx.create({ data: { storeId: c.storeId, customerId: c.customerId, type: 'REFUND', amount: c.amount, description: `${c.listing.title} sold out before payment finished: refunded to wallet` } });
         await tx.checkout.update({ where: { id: c.id }, data: { status: 'REFUNDED', paidAt: new Date() } });
+        refundedTo = { customerId: c.customerId, title: c.listing.title, amount: c.amount };
         return 'refunded' as const;
       }
     }
@@ -211,18 +213,28 @@ export async function completeCheckout(checkoutId: string) {
     await creditSeller(tx, c.storeId, c.amount, commission * ids.length);
     if (c.couponId) await tx.coupon.updateMany({ where: { id: c.couponId }, data: { uses: { increment: 1 } } });
     await tx.checkout.update({ where: { id: c.id }, data: { status: 'COMPLETED', paidAt: new Date() } });
-    sale = { storeId: c.storeId, title: c.listing.title, quantity: ids.length, earned: (c.unitPrice - commission) * ids.length };
+    sale = { storeId: c.storeId, customerId: c.customerId, title: c.listing.title, quantity: ids.length, earned: (c.unitPrice - commission) * ids.length };
     return 'completed' as const;
   });
   if (sale) {
-    const x = sale as { storeId: string; title: string; quantity: number; earned: number };
+    const x = sale as { storeId: string; customerId: string; title: string; quantity: number; earned: number };
     notifySale(x.storeId, x.title, x.quantity, x.earned);
+    notifyCustomer(x.customerId, { title: '✅ Your order is ready', body: `${x.quantity > 1 ? `${x.quantity} × ` : ''}${x.title}: tap to see your login.`, url: '/account?tab=orders', tag: 'order' });
+  }
+  if (refundedTo) {
+    const r = refundedTo as { customerId: string; title: string; amount: number };
+    notifyCustomer(r.customerId, { title: '💸 Refunded to your wallet', body: `${r.title} sold out while you paid, so ${naira(r.amount)} went to your wallet.`, url: '/account?tab=wallet', tag: 'order' });
   }
   return outcome;
 }
 
 /** A wallet top-up was paid online: credit the customer, and pay the referrer's bonus on a first top-up. */
 export async function creditTopup(customerId: string, amount: number) {
+  await creditTopupTx(customerId, amount);
+  notifyCustomer(customerId, { title: `👛 Wallet topped up: ${naira(amount)}`, body: 'Your money is in. Tap to shop.', url: '/', tag: 'wallet' });
+}
+
+async function creditTopupTx(customerId: string, amount: number) {
   return prisma.$transaction(async (tx) => {
     const c = await tx.customer.update({ where: { id: customerId }, data: { balance: { increment: amount } }, include: { store: true } });
     await tx.walletTx.create({ data: { storeId: c.storeId, customerId, type: 'DEPOSIT', amount, description: 'Wallet top-up (online payment)' } });
