@@ -11,6 +11,7 @@ import { daily, windowStart } from '@/lib/series';
 import BarChart from '@/components/BarChart';
 import BoostBanner from '@/components/BoostBanner';
 import PushToggle from '@/components/PushToggle';
+import InstallCard from '@/components/InstallCard';
 import CopyButton from '@/components/CopyButton';
 import ListingThumb from '@/components/ListingThumb';
 import Avatar from '@/components/ui/Avatar';
@@ -174,6 +175,8 @@ export default async function SellerOverview({ searchParams }: { searchParams: P
           </div>
         </div>
       </section>
+
+      <InstallCard />
 
       <PushToggle what="Get a notification the moment you make a sale or a buyer reports a bad log, even when the site is closed." />
 

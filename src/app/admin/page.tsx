@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import PushToggle from '@/components/PushToggle';
+import InstallCard from '@/components/InstallCard';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { formatDate, naira, timeAgo } from '@/lib/format';
@@ -166,6 +167,8 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
       ) : (
         <p className="card flex items-center gap-3 p-4 text-sm text-success"><span aria-hidden="true">✅</span> Nothing waiting for you. All caught up.</p>
       )}
+
+      <InstallCard />
 
       <PushToggle what="Plan payments to approve, withdrawal requests, bad logs sent to you, sales in your official store and a low YoungPG balance." />
 

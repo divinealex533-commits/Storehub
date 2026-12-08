@@ -20,6 +20,15 @@ export default function InstallApp({ mainDomain, siteName }: { mainDomain: strin
     if (!main) return; // a seller's own domain: not our app
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+    // Always keep the install prompt, so the "Add to Home Screen" card on the
+    // dashboard/admin can use it even after this banner was closed.
+    const keep = (e: Event) => {
+      e.preventDefault();
+      (window as Window & { __installPrompt?: Event }).__installPrompt = e;
+      window.dispatchEvent(new Event('install-prompt-ready'));
+    };
+    window.addEventListener('beforeinstallprompt', keep);
+
     const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     if (standalone) return;
     let snoozed = false;
