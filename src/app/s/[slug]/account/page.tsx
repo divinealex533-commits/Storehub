@@ -12,6 +12,7 @@ import ActionForm from '@/components/ActionForm';
 import ApiKeyForm from '@/components/ApiKeyForm';
 import CopyButton from '@/components/CopyButton';
 import ListingThumb from '@/components/ListingThumb';
+import NumbersBanner from '@/components/NumbersBanner';
 import PayMethods from '@/components/PayMethods';
 import ProblemPanel from '@/components/ProblemPanel';
 import ProductCard from '@/components/ProductCard';
@@ -70,6 +71,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const tab = tabs.some((t) => t.key === sp.tab) ? sp.tab! : 'overview';
   const href = (k: string) => `${base}/account${k === 'overview' ? '' : `?tab=${k}`}`;
 
+  const { numbersUrl } = await getSettings();
   const [orderCount, spent, lastOrder, waiting, recent, myOrders6m] = await Promise.all([
     prisma.order.count({ where: { customerId: customer.id } }),
     prisma.order.aggregate({ where: { customerId: customer.id }, _sum: { amount: true } }),
@@ -181,6 +183,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
               </Link>
             ))}
           </div>
+          <NumbersBanner url={numbersUrl} />
           <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
             <section className="card relative overflow-hidden p-6">
               <div aria-hidden="true" className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-20 blur-2xl" style={{ background: level.color }} />
