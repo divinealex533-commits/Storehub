@@ -124,7 +124,7 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
             </thead>
             <tbody>
               {products.map((p) => (
-                <tr key={p.id} className={p.active ? '' : 'opacity-50'}>
+                <tr key={p.id} className={p.active && !p.hiddenByAdmin ? '' : 'opacity-50'}>
                   <td className="max-w-[280px]">
                     <Link href={`/s/${p.store.slug}/p/${p.id}`} className="font-medium text-white hover:underline">{p.title}</Link>
                   </td>
@@ -136,7 +136,7 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
                   <td>
                     <form action={toggleSupplierProduct}>
                       <input type="hidden" name="id" value={p.id} />
-                      <SubmitButton className="btn btn-ghost btn-sm" pendingText="…">{p.active ? 'Hide' : 'Show'}</SubmitButton>
+                      <SubmitButton className="btn btn-ghost btn-sm" pendingText="…">{p.hiddenByAdmin ? 'Show' : 'Hide'}</SubmitButton>
                     </form>
                   </td>
                 </tr>

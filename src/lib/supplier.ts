@@ -118,20 +118,17 @@ type YpgListing = {
 };
 
 /**
- * Products we never sell (see the Terms): hacked/stolen/cracked accounts, other people's logins
- * ("don't change password"), payment data, and scam/fraud tools (fake bank balances, scam "formats"
- * and "updates", voice cloning, undressing/nudify tools, fake proof editing).
+ * The only products never shown: ones that are themselves fraud or abuse tools, or that say they are
+ * hacked/stolen. Everything else from the supplier is shown.
  */
 const BLOCKED = [
-  /\b(hack(ed|s)?|stolen|crack(ed)?|card(ed|ing)|phish(ed|ing)?|leak(ed)?|fullz|cvv|dumps?|bank\s*logs?|cc\s*logs?|compromised|stealer)\b/i,
-  /don'?t\s+(change|edit)\s+(the\s+)?(password|log|login|details)/i,
-  /\b(fake\s+bank|bank\s+balance|fake\s+(alert|receipt|id|proof)|working\s+formats?|full\s+format|formats?\s+(and|&)\s+tutorial|\d+\+?\s*formats|scam)/i,
+  /\b(hacked|stolen|phished|fullz|cvv|bank\s*logs?|cc\s*logs?|stealer\s*logs?)\b/i,
+  /\b(fake\s+bank|bank\s+balance|fake\s+(alert|receipt|proof))/i,
   /(undress|cloth(es|ing)?\s*remov|nudif|deep\s*fake|voice\s*clon|clone\s+any)/i,
-  /(convince\s+your|working\s+client|paper\s+holding|client\s+proof)/i,
+  /(convince\s+your|working\s+client|paper\s+holding)/i,
+  /\b(working\s+formats?|full\s+format|formats?\s+(and|&)\s+tutorial|\d+\+?\s*formats)\b/i,
 ];
-/** Checked on the title only: scam "updates", "tutorials" and "scripts" (descriptions use these words innocently). */
-const BLOCKED_TITLE = /\b(update|tutorials?|scripts?|formats?)\b/i;
-export const isBlockedProduct = (title: string, description = '') => BLOCKED.some((r) => r.test(`${title} ${description}`)) || BLOCKED_TITLE.test(title);
+export const isBlockedProduct = (title: string, description = '') => BLOCKED.some((r) => r.test(`${title} ${description}`));
 
 /** A short platform label from the product title, e.g. "LinkedIn", "Discord". */
 const PLATFORMS = ['Instagram', 'Facebook', 'TikTok', 'Twitter', 'LinkedIn', 'Discord', 'Telegram', 'WhatsApp', 'YouTube', 'Snapchat', 'Reddit', 'Pinterest', 'Gmail', 'Outlook', 'Hotmail', 'Yahoo', 'Zoho', 'iCloud', 'Amazon', 'Apple', 'Netflix', 'Spotify', 'ChatGPT', 'Google Voice', 'TextNow', 'Linode', 'VPN', 'Proxy', 'Gift Card', 'Virtual Card'];
@@ -196,15 +193,20 @@ export async function syncSupplier(opts: { force?: boolean } = {}) {
     };
 
     const items: YpgListing[] = [];
-    for (let page = 1; page <= 30; page++) {
+    // Keep asking for the next page until YoungPG returns an empty one (their page size can be smaller than asked)
+    const seenRefs = new Set<string>();
+    for (let page = 1; page <= 80; page++) {
       const data = await call<YpgListing[] | { data?: YpgListing[] }>(`/listings?per_page=100&page=${page}`);
       const rows = Array.isArray(data) ? data : (data?.data ?? []);
-      items.push(...rows);
-      if (rows.length < 100) break;
+      const fresh = rows.filter((r) => r.slug && !seenRefs.has(String(r.slug)));
+      if (!fresh.length) break;
+      for (const r of fresh) seenRefs.add(String(r.slug));
+      items.push(...fresh);
     }
 
     const markup = Math.max(0, Math.round((await getSettings()).supplierMarkup)) * 100;
     const seen: string[] = [];
+    const jobs: (() => Promise<unknown>)[] = [];
     for (const it of items) {
       const ref = String(it.slug ?? '').trim();
       const title = String(it.title ?? it.name ?? '').trim().slice(0, 120);
@@ -217,7 +219,7 @@ export async function syncSupplier(opts: { force?: boolean } = {}) {
       const cat = nameOf(it.category) || it.category_name || '';
       const sub = nameOf(it.subcategory) || it.subcategory_name || '';
       const price = cost + markup;
-      await prisma.listing.upsert({
+      jobs.push(() => prisma.listing.upsert({
         where: { supplier_supplierRef: { supplier: SUPPLIER, supplierRef: ref } },
         create: {
           storeId: store.id,
@@ -238,9 +240,13 @@ export async function syncSupplier(opts: { force?: boolean } = {}) {
           title,
           ...(!it.platform && !sub && !cat ? { platform: platformOf(title) } : {}),
           ...(categoryRuleFor(title) ? { categoryId: byName(categoryRuleFor(title)!.name) } : {}),
+          // Back on sale if YoungPG lists it again (the admin hides products with hiddenByAdmin instead)
+          active: true,
         },
-      });
+      }));
     }
+    // 10 at a time, so hundreds of products sync quickly
+    for (let i = 0; i < jobs.length; i += 10) await Promise.all(jobs.slice(i, i + 10).map((j) => j()));
     // Products YoungPG no longer lists (or that we never sell): sold out and hidden
     await prisma.listing.updateMany({ where: { supplier: SUPPLIER, supplierRef: { notIn: seen } }, data: { supplierStock: 0, active: false } });
     await saveState({ storeId: store.id, lastSync: new Date().toISOString(), lastError: '', lastCount: seen.length });

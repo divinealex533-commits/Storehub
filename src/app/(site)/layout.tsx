@@ -46,6 +46,8 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
               </a>
             )}
             <a href="/developers" className="hover:text-white">API for resellers</a>
+            {s.numbersUrl && <a href={s.numbersUrl} target="_blank" rel="noopener noreferrer" className="hover:text-white">Buy numbers</a>}
+            {s.boostingUrl && <a href={s.boostingUrl} target="_blank" rel="noopener noreferrer" className="hover:text-white">Boosting</a>}
             <Link href="/terms" className="hover:text-white">Terms</Link>
             <Link href="/refunds" className="hover:text-white">Refunds</Link>
             <Link href="/privacy" className="hover:text-white">Privacy</Link>

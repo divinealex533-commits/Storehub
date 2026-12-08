@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import OurPlatforms from '@/components/OurPlatforms';
+import { getSettings } from '@/lib/settings';
 import { stockOf } from '@/lib/stock';
 import CategoryIcon from '@/components/CategoryIcon';
 import { prisma } from '@/lib/db';
@@ -39,6 +41,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
   };
   const pill = (on: boolean) => `shrink-0 rounded-full border px-3.5 py-2 text-sm font-medium ${on ? 'border-accent bg-accent text-white' : 'border-line2 text-soft hover:text-white'}`;
 
+  const settings = await getSettings();
   return (
     <div className="container-x space-y-6 py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -87,6 +90,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
           {page < pages ? <Link href={qs({ page: String(page + 1) })} className="btn btn-ghost btn-sm">Next →</Link> : <span />}
         </nav>
       )}
+      <OurPlatforms numbersUrl={settings.numbersUrl} boostingUrl={settings.boostingUrl} compact />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import OurPlatforms from '@/components/OurPlatforms';
 import { stockOf } from '@/lib/stock';
 import CategoryIcon from '@/components/CategoryIcon';
 import { Check, Minus } from 'lucide-react';
@@ -313,6 +314,8 @@ export default async function Home() {
       )}
 
       {/* ── FAQ ─────────────────────────────── */}
+      <OurPlatforms numbersUrl={s.numbersUrl} boostingUrl={s.boostingUrl} />
+
       <section id="faq" className="container-x scroll-mt-20 py-16">
         <p className="eyebrow">Questions</p>
         <h2 className="h-section mt-2">Good to know</h2>

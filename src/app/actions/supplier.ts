@@ -45,8 +45,8 @@ export async function recoverSupplierOrders(_: FormState, _fd: FormData): Promis
 export async function toggleSupplierProduct(fd: FormData) {
   await requireAdmin();
   const id = String(fd.get('id') ?? '');
-  const l = await prisma.listing.findFirst({ where: { id, supplier: { not: null } }, select: { active: true, title: true } });
-  if (!l || (!l.active && isBlockedProduct(l.title))) return;
-  await prisma.listing.update({ where: { id }, data: { active: !l.active } });
+  const l = await prisma.listing.findFirst({ where: { id, supplier: { not: null } }, select: { hiddenByAdmin: true, title: true } });
+  if (!l || (l.hiddenByAdmin && isBlockedProduct(l.title))) return;
+  await prisma.listing.update({ where: { id }, data: { hiddenByAdmin: !l.hiddenByAdmin } });
   revalidatePath('/', 'layout');
 }

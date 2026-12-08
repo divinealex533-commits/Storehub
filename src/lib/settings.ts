@@ -11,6 +11,9 @@ export type SiteSettings = {
   telegram: string;
   /** Link to the site's WhatsApp channel (shown in the footer) */
   whatsappChannel: string;
+  /** Sister sites shown in “Explore our other platforms” (empty = hidden) */
+  numbersUrl: string;
+  boostingUrl: string;
   supportEmail: string;
   announcement: string;
   /** Plan prices in naira */
@@ -40,6 +43,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   whatsapp: '09035206681',
   telegram: '',
   whatsappChannel: 'https://whatsapp.com/channel/0029VbE1thrJUM2fmdHs7P0z',
+  numbersUrl: 'https://www.deedeeverify.co',
+  boostingUrl: 'https://glow-boost-two.vercel.app',
   supportEmail: '',
   announcement: '',
   prices: { STARTER: PLANS.STARTER.defaultPrice, STANDARD: PLANS.STANDARD.defaultPrice, PRO: PLANS.PRO.defaultPrice },
