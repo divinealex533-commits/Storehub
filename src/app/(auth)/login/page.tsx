@@ -10,7 +10,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <h1 className="font-display text-2xl font-bold text-white">Seller log in</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">Log in to your seller dashboard.</p>
+      <p className="mb-6 mt-1 text-sm text-muted">Log in to your seller or reseller dashboard.</p>
       <ActionForm action={login} submit="Log in" pendingText="Logging in…" buttonClass="btn btn-primary w-full">
         {next && <input type="hidden" name="next" value={next} />}
         <div>
@@ -25,8 +25,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <input type="checkbox" name="remember" defaultChecked className="h-4 w-4 accent-accent" /> Keep me logged in
         </label>
       </ActionForm>
-      <p className="mt-6 text-center text-sm text-muted">
-        New here? <Link href="/signup" className="font-semibold text-accent-text">Open a store</Link>
+      <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
+        <span className="h-px flex-1 bg-line" />New here?<span className="h-px flex-1 bg-line" />
+      </div>
+      <Link href="/signup" className="btn btn-ghost w-full border-accent/60 text-white hover:bg-accent/10">Sign up and open a store</Link>
+      <p className="mt-4 text-center text-sm text-muted">
+        Want to resell with our API? <Link href="/api-signup" className="font-semibold text-accent-text">Sign up as a reseller</Link>
       </p>
     </>
   );

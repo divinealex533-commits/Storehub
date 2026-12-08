@@ -15,6 +15,7 @@ import { BuyError, buyWithWallet, startCheckout } from '@/lib/purchase';
 import { refreshReportBlock } from '@/lib/reports';
 import { rateLimit } from '@/lib/ratelimit';
 import { logActivity } from '@/lib/activity';
+import { setWelcome } from '@/lib/welcome';
 import type { FormState } from './types';
 
 async function ip() {
@@ -66,6 +67,7 @@ export async function customerSignup(_: FormState, fd: FormData): Promise<FormSt
     data: { storeId: s.store.id, name, email, passwordHash: await bcrypt.hash(password, 10), referralCode: code, referredById: referrer?.id ?? null },
   });
   await createCustomerSession(c, true);
+  await setWelcome({ kind: 'customer-signup', name, place: s.store.name });
   redirect(safeNext(fd.get('next'), s.base) ?? `${s.base}/account`);
 }
 
@@ -90,6 +92,7 @@ export async function customerLogin(_: FormState, fd: FormData): Promise<FormSta
   if (c.banned) return { error: 'This account has been blocked by the store.' };
   if (c.failedLogins || c.lockedUntil) await prisma.customer.update({ where: { id: c.id }, data: { failedLogins: 0, lockedUntil: null } });
   await createCustomerSession(c, fd.get('remember') === 'on');
+  await setWelcome({ kind: 'login', name: c.name, place: s.store.name });
   redirect(safeNext(fd.get('next'), s.base) ?? `${s.base}/account`);
 }
 

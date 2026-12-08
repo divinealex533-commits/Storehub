@@ -27,9 +27,10 @@ export default async function CustomerLogin({ params, searchParams }: { params: 
           <div><label htmlFor="password" className="label">Password</label><PasswordInput id="password" name="password" autoComplete="current-password" required /></div>
           <label className="flex items-center gap-2 text-sm text-soft"><input type="checkbox" name="remember" defaultChecked className="h-4 w-4 accent-accent" /> Keep me logged in</label>
         </ActionForm>
-        <p className="mt-6 text-center text-sm text-muted">
-          No account? <Link href={`${base}/signup${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-semibold text-accent-text">Sign up</Link>
-        </p>
+        <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
+          <span className="h-px flex-1 bg-line" />No account?<span className="h-px flex-1 bg-line" />
+        </div>
+        <Link href={`${base}/signup${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="btn btn-ghost w-full text-white">Sign up, it’s free</Link>
       </div>
     </div>
   );

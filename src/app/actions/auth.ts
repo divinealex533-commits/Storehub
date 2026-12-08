@@ -13,6 +13,7 @@ import { newTotpSecret, verifyTotp } from '@/lib/totp';
 import { rateLimit } from '@/lib/ratelimit';
 import { uniqueSlug } from '@/lib/store';
 import { logActivity } from '@/lib/activity';
+import { setWelcome } from '@/lib/welcome';
 import type { FormState } from './types';
 
 async function ip() {
@@ -54,6 +55,7 @@ export async function sellerSignup(_: FormState, fd: FormData): Promise<FormStat
   });
   await logActivity({ storeId: user.store?.id, actor: 'seller', actorName: name, action: 'seller.signup', detail: `${name} signed up and opened “${storeName}”.` });
   await createSession(user, true);
+  await setWelcome({ kind: 'seller-signup', name, place: storeName });
   redirect('/dashboard/subscribe?welcome=1');
 }
 
@@ -86,6 +88,7 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   if (user.failedLogins || user.lockedUntil) await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
 
   await createSession(user, fd.get('remember') === 'on');
+  await setWelcome({ kind: 'login', name: user.name });
   redirect(safeNext(fd.get('next')) ?? homeOf(user.role));
 }
 
@@ -120,6 +123,7 @@ export async function verifyLoginCode(_: FormState, fd: FormData): Promise<FormS
   if (!used.count) return { error: 'That code was already used. Wait for the next one.' };
   jar.delete(TWO_FACTOR_COOKIE);
   await createSession(user, pending.remember);
+  await setWelcome({ kind: 'login', name: user.name });
   await logActivity({ actor: user.role === 'ADMIN' ? 'admin' : 'seller', actorName: user.name, action: 'login.2fa', detail: `${user.name} logged in with two-step login.` });
   redirect(pending.next ?? homeOf(user.role));
 }
@@ -190,5 +194,6 @@ export async function resellerSignup(_: FormState, fd: FormData): Promise<FormSt
   const user = await prisma.user.create({ data: { name, email, phone, role: 'RESELLER', passwordHash: await bcrypt.hash(password, 12) } });
   await logActivity({ actor: 'customer', actorName: name, action: 'reseller.signup', detail: `${name} signed up for the marketplace API.` });
   await createSession(user, true);
+  await setWelcome({ kind: 'reseller-signup', name });
   redirect('/reseller?welcome=1');
 }
