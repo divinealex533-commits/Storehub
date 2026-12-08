@@ -49,7 +49,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       orderBy: { createdAt: 'desc' },
       skip: (page - 1) * PAGE,
       take: PAGE,
-      include: { listing: { select: { id: true, title: true, platform: true, imageAt: true } }, customer: { select: { name: true, email: true } }, credential: { select: { login: true } } },
+      include: { listing: { select: { id: true, title: true, platform: true, imageAt: true } }, customer: { select: { name: true, email: true } }, credential: { select: { login: true } }, problem: { select: { status: true } } },
     }),
     prisma.order.count({ where }),
     prisma.order.aggregate({ where, _sum: { amount: true, sellerAmount: true, commission: true } }),
@@ -132,7 +132,14 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       <div className="h-10 w-10 overflow-hidden rounded-lg"><ListingThumb id={o.listing.id} imageAt={o.listing.imageAt} platform={o.listing.platform} className="text-sm" /></div>
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-white">{o.listing.title}</div>
-                        <div className="text-xs text-muted">{formatDate(o.createdAt)} {o.source === 'api' && <span className="badge ml-1 bg-[#10294A] px-1.5 py-0 text-[#7DB8FF]">API</span>}</div>
+                        <div className="text-xs text-muted">
+                          {formatDate(o.createdAt)} {o.source === 'api' && <span className="badge ml-1 bg-[#10294A] px-1.5 py-0 text-[#7DB8FF]">API</span>}
+                          {o.problem && (
+                            <Link href="/dashboard/problems" className={`badge ml-1 px-1.5 py-0 ${o.problem.status === 'REFUNDED' ? 'bg-line text-soft' : o.problem.status === 'REPLACED' ? 'bg-[#0F3B2C] text-success' : o.problem.status === 'CLOSED' ? 'bg-line text-muted' : 'bg-[#3A1520] text-danger'}`}>
+                              {o.problem.status === 'REFUNDED' ? 'Refunded' : o.problem.status === 'REPLACED' ? 'Replaced' : o.problem.status === 'CLOSED' ? 'Report closed' : 'Reported ⚠'}
+                            </Link>
+                          )}
+                        </div>
                       </div>
                       <div className="hidden min-w-0 items-center gap-2 sm:flex">
                         <Avatar name={o.customer.name} size={26} />
@@ -140,7 +147,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       </div>
                       <div className="hidden truncate font-mono text-xs text-muted sm:block">{o.credential.login}</div>
                       <div className="text-right">
-                        <div className="text-sm font-semibold text-success">+{naira(o.sellerAmount)}</div>
+                        <div className={`text-sm font-semibold ${o.problem?.status === 'REFUNDED' ? 'text-muted line-through' : 'text-success'}`}>+{naira(o.sellerAmount)}</div>
                         <div className="text-xs text-muted">{naira(o.amount)}</div>
                       </div>
                     </li>

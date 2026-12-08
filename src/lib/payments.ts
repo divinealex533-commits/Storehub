@@ -159,6 +159,15 @@ async function deliver(p: Payment) {
   const via = PROVIDER_NAME[p.provider];
   if (p.purpose === 'CHECKOUT' && p.checkoutId) {
     const r = await completeCheckout(p.checkoutId);
+    if (r === 'done' && p.customerId && p.storeId) {
+      // This order was already paid (e.g. paid twice, or from the wallet): give this payment back as wallet money.
+      await prisma.$transaction([
+        prisma.customer.update({ where: { id: p.customerId }, data: { balance: { increment: p.amount } } }),
+        prisma.walletTx.create({ data: { storeId: p.storeId, customerId: p.customerId, type: 'REFUND', amount: p.amount, description: `Order was already paid: ${via} payment ${p.reference} refunded to wallet` } }),
+      ]);
+      await logActivity({ storeId: p.storeId, actor: 'customer', action: 'payment.duplicate', detail: `A second payment for an already-paid order (${p.reference}) was refunded to the customer’s wallet.` });
+      return;
+    }
     const c = await prisma.checkout.findUnique({ where: { id: p.checkoutId }, include: { listing: { select: { title: true } }, customer: { select: { name: true } }, store: { select: { name: true } } } });
     if (c) {
       await logActivity({

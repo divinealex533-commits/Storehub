@@ -22,34 +22,61 @@ export type ProductCardProps = {
   sold?: number;
 };
 
+/** Low stock is shown as a bar that empties as stock runs out. */
+const LOW = 10;
+
 export default function ProductCard(p: ProductCardProps) {
+  const soldOut = p.stock <= 0;
+  const low = !soldOut && p.stock <= LOW;
+  const hot = (p.sold ?? 0) >= 20;
   return (
-    <Link href={p.href} className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-line2">
+    <Link
+      href={p.href}
+      className={`card group relative flex flex-col overflow-hidden transition duration-200 hover:-translate-y-1 hover:border-line2 hover:shadow-[0_18px_40px_-20px_rgba(0,0,0,0.8)] ${soldOut ? 'opacity-70' : ''}`}
+    >
       <div className="relative aspect-[16/10] overflow-hidden">
-        <ListingThumb id={p.id} imageAt={p.imageAt} platform={p.platform} className="transition group-hover:scale-[1.03]" />
-        <span className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-xs font-semibold ${p.stock ? 'bg-black/70 text-white' : 'bg-[#3A1520] text-danger'}`}>
-          {p.stock ? `${p.stock} in stock` : 'Sold out'}
+        <ListingThumb id={p.id} imageAt={p.imageAt} platform={p.platform} className="transition duration-300 group-hover:scale-[1.05]" />
+        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/60 to-transparent" />
+        <span className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-xs font-semibold backdrop-blur ${soldOut ? 'bg-[#3A1520]/90 text-danger' : low ? 'bg-[#3D2E0A]/90 text-warn' : 'bg-black/60 text-white'}`}>
+          {soldOut ? 'Sold out' : low ? `Only ${p.stock} left` : `${p.stock.toLocaleString()} in stock`}
         </span>
-        {p.rank && (
+        {p.rank ? (
           <span className="bg-store absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-accent font-display text-sm font-bold text-white shadow-lg">#{p.rank}</span>
-        )}
-        {!p.rank && p.tag && (
+        ) : p.tag && !soldOut ? (
           <span className="bg-store absolute right-2 top-2 rounded-full bg-accent px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">{p.tag}</span>
-        )}
+        ) : hot ? (
+          <span className="absolute right-2 top-2 rounded-full bg-[#F97316] px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">🔥 Hot</span>
+        ) : null}
+        {!soldOut && <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">⚡ Instant</span>}
       </div>
-      <div className="flex flex-1 flex-col gap-1 p-4">
-        <div className="text-xs font-medium uppercase tracking-wide text-muted">{p.platform}</div>
-        <div className="line-clamp-2 font-semibold text-white">{p.title}</div>
+      <div className="flex flex-1 flex-col gap-1.5 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-xs font-semibold uppercase tracking-wide text-muted">{p.platform}</span>
+          {!!p.sold && <span className="shrink-0 text-xs text-muted">{p.sold.toLocaleString()} sold</span>}
+        </div>
+        <div className="line-clamp-2 font-semibold leading-snug text-white">{p.title}</div>
         {p.rating && <Stars value={p.rating.avg} count={p.rating.count} />}
-        {!!p.sold && <div className="text-xs text-muted">{p.sold.toLocaleString()} sold</div>}
-        <div className="mt-auto flex items-center justify-between pt-2">
-          <span className="font-display text-lg font-bold" style={p.accent ? { color: p.accent } : undefined}>{naira(p.price)}</span>
-          {p.storeName && (
-            <span className="flex items-center gap-1 truncate text-xs text-muted">
-              {p.pro && <span className="badge bg-[#3D2E0A] px-1.5 py-0.5 text-warn">PRO</span>}
-              {p.storeName}
-            </span>
-          )}
+        {low && (
+          <div className="h-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
+            <div className="h-full rounded-full bg-gradient-to-r from-[#F97316] to-warn" style={{ width: `${Math.max(8, (p.stock / LOW) * 100)}%` }} />
+          </div>
+        )}
+        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+          <div>
+            <span className="font-display text-xl font-bold text-white" style={p.accent ? { color: p.accent } : undefined}>{naira(p.price)}</span>
+            {p.storeName && (
+              <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted">
+                {p.pro && <span className="badge bg-[#3D2E0A] px-1.5 py-0.5 text-warn">PRO</span>}
+                {p.storeName}
+              </span>
+            )}
+          </div>
+          <span
+            aria-hidden="true"
+            className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${soldOut ? 'bg-line text-muted' : 'bg-store bg-accent text-white group-hover:brightness-110'}`}
+          >
+            {soldOut ? 'View' : 'Buy'}
+          </span>
         </div>
       </div>
     </Link>

@@ -17,16 +17,18 @@ import Kpi, { pctChange } from '@/components/ui/Kpi';
 
 export const dynamic = 'force-dynamic';
 
-const DAYS = 30;
+const RANGES = [7, 30, 90] as const;
 
 function greeting() {
   const h = Number(new Date().toLocaleString('en-NG', { hour: 'numeric', hour12: false, timeZone: 'Africa/Lagos' }));
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-export default async function SellerOverview() {
+export default async function SellerOverview({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const { user, store } = await requireSeller();
   const f = features(store);
+  const r = Number((await searchParams).range);
+  const DAYS: number = (RANGES as readonly number[]).includes(r) ? r : 30;
   const from = windowStart(DAYS);
   const prevFrom = new Date(from.getTime() - DAYS * 86_400_000);
   const [s, pendingSub, listings, stock, orders30, prev30, customersAll, newCustomers, prevCustomers, withdrawing, openReports, recent, stockByListing, top, rating] = await Promise.all([
@@ -34,7 +36,7 @@ export default async function SellerOverview() {
     prisma.subscription.findFirst({ where: { storeId: store.id, status: 'PENDING' } }),
     prisma.listing.findMany({ where: { storeId: store.id, active: true }, select: { id: true, title: true, platform: true, imageAt: true, price: true } }),
     prisma.credential.count({ where: { storeId: store.id, status: 'AVAILABLE' } }),
-    prisma.order.findMany({ where: { storeId: store.id, createdAt: { gte: from } }, select: { amount: true, sellerAmount: true, createdAt: true, customerId: true } }),
+    prisma.order.findMany({ where: { storeId: store.id, createdAt: { gte: from } }, select: { amount: true, sellerAmount: true, createdAt: true, customerId: true, source: true, listing: { select: { platform: true } } } }),
     prisma.order.aggregate({ where: { storeId: store.id, createdAt: { gte: prevFrom, lt: from } }, _sum: { sellerAmount: true, amount: true }, _count: true }),
     prisma.customer.count({ where: { storeId: store.id } }),
     prisma.customer.count({ where: { storeId: store.id, createdAt: { gte: from } } }),
@@ -45,6 +47,12 @@ export default async function SellerOverview() {
     prisma.credential.groupBy({ by: ['listingId'], where: { storeId: store.id, status: 'AVAILABLE' }, _count: true }),
     prisma.order.groupBy({ by: ['listingId'], where: { storeId: store.id, createdAt: { gte: from } }, _sum: { amount: true }, _count: true, orderBy: { _sum: { amount: 'desc' } }, take: 5 }),
     prisma.review.aggregate({ where: { storeId: store.id, hidden: false }, _avg: { rating: true }, _count: true }),
+  ]);
+  const [activity, walletHeld, repeatBuyers, openProblems] = await Promise.all([
+    prisma.activity.findMany({ where: { storeId: store.id }, orderBy: { createdAt: 'desc' }, take: 8, select: { id: true, detail: true, createdAt: true, action: true } }),
+    prisma.customer.aggregate({ where: { storeId: store.id }, _sum: { balance: true } }),
+    prisma.order.groupBy({ by: ['customerId'], where: { storeId: store.id }, _count: true, having: { customerId: { _count: { gt: 1 } } } }),
+    prisma.orderProblem.count({ where: { storeId: store.id, status: { in: ['OPEN', 'DECLINED', 'ESCALATED'] } } }),
   ]);
   const left = daysLeft(store.activeUntil);
   const link = store.customDomain ? `https://${store.customDomain}` : storeHref(store);
@@ -58,6 +66,44 @@ export default async function SellerOverview() {
   const sales30 = orders30.reduce((a, o) => a + o.amount, 0);
   const buyers30 = new Set(orders30.map((o) => o.customerId)).size;
   const topListings = top.map((t) => ({ ...t, listing: listings.find((l) => l.id === t.listingId) }));
+
+  // Today vs yesterday (Lagos time)
+  const lagosDay = (d: Date) => new Date(d.getTime() + 3_600_000).toISOString().slice(0, 10);
+  const todayKey = lagosDay(new Date());
+  const yKey = lagosDay(new Date(Date.now() - 86_400_000));
+  const todayOrders = orders30.filter((o) => lagosDay(o.createdAt) === todayKey);
+  const yOrders = orders30.filter((o) => lagosDay(o.createdAt) === yKey);
+  const todaySales = todayOrders.reduce((a, o) => a + o.amount, 0);
+  const ySales = yOrders.reduce((a, o) => a + o.amount, 0);
+
+  // Insights
+  const aov = orders30.length ? Math.round(sales30 / orders30.length) : 0;
+  const totalBuyers = customersAll || 1;
+  const repeatRate = Math.round((repeatBuyers.length / totalBuyers) * 100);
+  const apiSales = orders30.filter((o) => o.source === 'api').reduce((a, o) => a + o.amount, 0);
+  const hours = Array.from({ length: 24 }, (_, h) => orders30.filter((o) => (o.createdAt.getUTCHours() + 1) % 24 === h).length);
+  const maxHour = Math.max(1, ...hours);
+  const bestHour = hours.indexOf(Math.max(...hours));
+  const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
+  const platforms = Object.entries(
+    orders30.reduce<Record<string, number>>((m, o) => ((m[o.listing.platform] = (m[o.listing.platform] ?? 0) + o.amount), m), {}),
+  )
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+  const maxPlatform = Math.max(1, ...platforms.map((p) => p[1]));
+
+  // Store health: 100 minus what needs fixing
+  const health: { label: string; ok: boolean; cost: number }[] = [
+    { label: 'Logs in stock', ok: stock > 0, cost: 25 },
+    { label: 'No products running low', ok: lowStock.length === 0, cost: Math.min(15, lowStock.length * 3) },
+    { label: 'No bad log reports waiting', ok: openProblems === 0, cost: Math.min(30, openProblems * 10) },
+    { label: 'Few customer reports', ok: openReports < 3, cost: Math.min(20, openReports * 4) },
+    { label: 'Rating 4★ or more', ok: !rating._count || (rating._avg.rating ?? 0) >= 4, cost: 10 },
+    { label: 'Bank details added', ok: Boolean(store.accountNumber), cost: 10 },
+    { label: 'Plan not about to end', ok: !f.live || left > 5, cost: 10 },
+  ];
+  const score = Math.max(0, 100 - health.filter((h) => !h.ok).reduce((a, h) => a + h.cost, 0));
+  const scoreColor = score >= 80 ? '#22C55E' : score >= 50 ? '#F59E0B' : '#EF4444';
   const maxTop = Math.max(1, ...top.map((t) => t._sum.amount ?? 0));
 
   // The setup guide: each step says what to do and links straight to it.
@@ -169,6 +215,21 @@ export default async function SellerOverview() {
         </section>
       )}
 
+      {/* Range + today */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <span className="text-muted">Today: <b className="text-white">{naira(todaySales)}</b> from {todayOrders.length} item{todayOrders.length === 1 ? '' : 's'}</span>
+          <span className="text-muted">Yesterday: <b className="text-soft">{naira(ySales)}</b></span>
+        </div>
+        <nav aria-label="Time range" className="flex rounded-xl border border-line2 p-1 text-sm">
+          {RANGES.map((d) => (
+            <Link key={d} href={d === 30 ? '/dashboard' : `/dashboard?range=${d}`} aria-current={d === DAYS ? 'true' : undefined} className={`rounded-lg px-3 py-1.5 font-medium ${d === DAYS ? 'bg-accent text-white' : 'text-soft hover:text-white'}`}>
+              {d} days
+            </Link>
+          ))}
+        </nav>
+      </div>
+
       {/* KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon="💰" label={`Earned (${DAYS} days)`} value={naira(earned30)} change={pctChange(earned30, prev30._sum.sellerAmount ?? 0)} trend={earnSeries.map((d) => d.value)} color="#22C55E" hint={`from ${naira(sales30)} in sales`} />
@@ -208,6 +269,87 @@ export default async function SellerOverview() {
               <CopyButton value={link} label="Store link" />
             </div>
           </div>
+        </section>
+      </div>
+
+      {/* Insights */}
+      <div className="grid gap-5 lg:grid-cols-3">
+        <section className="card p-6">
+          <h2 className="text-lg font-semibold text-white">Store health</h2>
+          <div className="mt-4 flex items-center gap-5">
+            <div
+              role="img"
+              aria-label={`Store health ${score} out of 100`}
+              className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full"
+              style={{ background: `conic-gradient(${scoreColor} ${score * 3.6}deg, rgba(255,255,255,0.08) 0)` }}
+            >
+              <div className="flex h-[76px] w-[76px] flex-col items-center justify-center rounded-full bg-panel">
+                <span className="font-display text-2xl font-bold text-white">{score}</span>
+                <span className="text-[10px] text-muted">/ 100</span>
+              </div>
+            </div>
+            <ul className="min-w-0 space-y-1 text-xs">
+              {health.map((h) => (
+                <li key={h.label} className={h.ok ? 'text-muted' : 'text-warn'}>{h.ok ? '✓' : '✗'} {h.label}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
+        <section className="card p-6">
+          <h2 className="text-lg font-semibold text-white">Busiest hours</h2>
+          <p className="text-sm text-muted">{orders30.length ? <>Most sales around <b className="text-white">{hourLabel(bestHour)}</b>. Share your link just before.</> : 'Appears after your first sales.'}</p>
+          <div className="mt-4 flex h-20 items-end gap-[3px]" role="img" aria-label={`Sales by hour of day, busiest at ${hourLabel(bestHour)}`}>
+            {hours.map((n, h) => (
+              <div key={h} title={`${hourLabel(h)}: ${n}`} className={`flex-1 rounded-t ${h === bestHour && n ? 'bg-accent' : 'bg-white/15'}`} style={{ height: `${Math.max(4, (n / maxHour) * 100)}%` }} />
+            ))}
+          </div>
+          <div className="mt-1 flex justify-between text-[10px] text-muted"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>11pm</span></div>
+        </section>
+        <section className="card p-6">
+          <h2 className="text-lg font-semibold text-white">Buyers</h2>
+          <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
+            <div><dt className="text-muted">Average order</dt><dd className="font-display text-xl font-bold text-white">{naira(aov)}</dd></div>
+            <div><dt className="text-muted">Come back to buy again</dt><dd className="font-display text-xl font-bold text-white">{repeatRate}%</dd></div>
+            <div><dt className="text-muted">In customers’ wallets</dt><dd className="font-display text-xl font-bold text-white">{naira(walletHeld._sum.balance ?? 0)}</dd></div>
+            <div><dt className="text-muted">Sold through API</dt><dd className="font-display text-xl font-bold text-white">{sales30 ? Math.round((apiSales / sales30) * 100) : 0}%</dd></div>
+          </dl>
+        </section>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="card p-6">
+          <h2 className="mb-4 text-lg font-semibold text-white">Sales by platform <span className="text-sm font-normal text-muted">· {DAYS} days</span></h2>
+          {platforms.length ? (
+            <ul className="space-y-3">
+              {platforms.map(([name, amt]) => (
+                <li key={name}>
+                  <div className="flex justify-between text-sm"><span className="text-white">{name}</span><span className="text-muted">{naira(amt)}</span></div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-gradient-to-r from-accent to-[#F97316]" style={{ width: `${(amt / maxPlatform) * 100}%` }} /></div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon="📊" title="No sales yet" text="See which platforms sell best here." />
+          )}
+        </section>
+        <section className="card p-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-white">Live activity</h2>
+            <span className="flex items-center gap-1.5 text-xs text-muted"><span className="animate-pulse-dot h-2 w-2 rounded-full bg-success" />live</span>
+          </div>
+          {activity.length ? (
+            <ol className="relative space-y-3 border-l border-line pl-4">
+              {activity.map((a) => (
+                <li key={a.id} className="relative text-sm">
+                  <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-panel bg-accent" aria-hidden="true" />
+                  <p className="text-soft">{a.detail}</p>
+                  <p className="text-xs text-muted">{timeAgo(a.createdAt)}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <EmptyState icon="⚡" title="Nothing yet" text="Sales, top-ups and reports appear here as they happen." />
+          )}
         </section>
       </div>
 

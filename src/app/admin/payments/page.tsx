@@ -76,11 +76,11 @@ export default async function PaymentRecoveryPage({ searchParams }: { searchPara
         <div className="card space-y-4 p-6">
           <h2 className="text-lg font-semibold text-white">Recover a payment</h2>
           <p className="text-sm text-muted">
-            Paste the reference from the customer’s Paystack or Flutterwave receipt (it starts with <b className="text-white">SHP-</b>), or the transaction ID.
+            Type the customer’s <b className="text-white">email</b>, or paste the reference from their Paystack/Flutterwave receipt (it starts with <b className="text-white">SHP-</b>) or the transaction ID.
           </p>
           <ActionForm action={recoverOnePayment} submit="Check & recover" pendingText="Checking with the gateway…" resetOnOk className="space-y-3">
-            <label htmlFor="ref" className="sr-only">Payment reference or transaction ID</label>
-            <input id="ref" name="ref" required placeholder="SHP-M1X2Y3-ABCD1234 or 4567891234" className="input font-mono" />
+            <label htmlFor="ref" className="sr-only">Customer email, payment reference or transaction ID</label>
+            <input id="ref" name="ref" required placeholder="customer@gmail.com or SHP-M1X2Y3-ABCD1234" className="input" />
           </ActionForm>
         </div>
         <div className="card space-y-4 p-6">

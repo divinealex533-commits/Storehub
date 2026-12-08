@@ -14,6 +14,8 @@ import CopyButton from '@/components/CopyButton';
 import ListingThumb from '@/components/ListingThumb';
 import PayMethods from '@/components/PayMethods';
 import ProblemPanel from '@/components/ProblemPanel';
+import ProductCard from '@/components/ProductCard';
+import { stockOf } from '@/lib/stock';
 import StoreFields from '@/components/StoreFields';
 import SubmitButton from '@/components/SubmitButton';
 import Avatar from '@/components/ui/Avatar';
@@ -30,6 +32,14 @@ const CHECKOUT_STATUS = {
   REFUNDED: ['Refunded to wallet', 'bg-[#10294A] text-[#7DB8FF]'],
   EXPIRED: ['Ended', 'bg-line text-soft'],
 } as const;
+
+/** Buyer levels by total spent here (naira) */
+const LEVELS = [
+  { name: 'Bronze', min: 0, color: '#CD7F32', icon: '🥉' },
+  { name: 'Silver', min: 20_000, color: '#C0C0C0', icon: '🥈' },
+  { name: 'Gold', min: 100_000, color: '#F5B301', icon: '🥇' },
+  { name: 'Platinum', min: 500_000, color: '#7DD3FC', icon: '💎' },
+];
 
 const PAY_STATUS = { PENDING: ['Pending', 'bg-[#3D2E0A] text-warn'], SUCCESS: ['Successful', 'bg-[#0F3B2C] text-success'], FAILED: ['Failed', 'bg-[#3A1520] text-danger'] } as const;
 
@@ -60,13 +70,50 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const tab = tabs.some((t) => t.key === sp.tab) ? sp.tab! : 'overview';
   const href = (k: string) => `${base}/account${k === 'overview' ? '' : `?tab=${k}`}`;
 
-  const [orderCount, spent, lastOrder, waiting, recent] = await Promise.all([
+  const [orderCount, spent, lastOrder, waiting, recent, myOrders6m] = await Promise.all([
     prisma.order.count({ where: { customerId: customer.id } }),
     prisma.order.aggregate({ where: { customerId: customer.id }, _sum: { amount: true } }),
     prisma.order.findFirst({ where: { customerId: customer.id }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
     prisma.checkout.findMany({ where: { customerId: customer.id, status: 'AWAITING_PAYMENT', expiresAt: { gt: new Date() } }, select: { reference: true, amount: true, quantity: true, listing: { select: { title: true } } } }),
     tab === 'overview' ? prisma.order.findMany({ where: { customerId: customer.id }, orderBy: { createdAt: 'desc' }, take: 4, include: { listing: { select: { id: true, title: true, platform: true, imageAt: true } } } }) : Promise.resolve([]),
+    tab === 'overview'
+      ? prisma.order.findMany({ where: { customerId: customer.id, createdAt: { gte: new Date(Date.now() - 183 * 86_400_000) } }, select: { amount: true, createdAt: true, listing: { select: { platform: true } } } })
+      : Promise.resolve([]),
   ]);
+
+  // Buyer level and progress to the next one
+  const spentNaira = (spent._sum.amount ?? 0) / 100;
+  const levelIdx = LEVELS.reduce((a, l, i) => (spentNaira >= l.min ? i : a), 0);
+  const level = LEVELS[levelIdx]!;
+  const nextLevel = LEVELS[levelIdx + 1];
+  const levelPct = nextLevel ? Math.min(100, ((spentNaira - level.min) / (nextLevel.min - level.min)) * 100) : 100;
+
+  // Spending per month (last 6 months)
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() - (5 - i));
+    const key = d.toISOString().slice(0, 7);
+    return { key, label: d.toLocaleString('en-NG', { month: 'short', timeZone: 'UTC' }), total: myOrders6m.filter((o) => o.createdAt.toISOString().slice(0, 7) === key).reduce((a, o) => a + o.amount, 0) };
+  });
+  const maxMonth = Math.max(1, ...months.map((m) => m.total));
+
+  // Picked for you: in-stock products from the platforms they buy, else the newest
+  const likes = [...new Set(myOrders6m.map((o) => o.listing.platform))];
+  const picks =
+    tab === 'overview'
+      ? (
+          await prisma.listing.findMany({
+            where: { storeId: store.id, active: true, hiddenByAdmin: false },
+            orderBy: { createdAt: 'desc' },
+            take: 40,
+            include: { _count: { select: { credentials: { where: { status: 'AVAILABLE' } }, orders: true } } },
+          })
+        )
+          .filter((l) => stockOf(l) > 0)
+          .sort((a, b) => Number(likes.includes(b.platform)) - Number(likes.includes(a.platform)) || b._count.orders - a._count.orders)
+          .slice(0, 4)
+      : [];
 
   const flash = (
     <>
@@ -134,6 +181,61 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
               </Link>
             ))}
           </div>
+          <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
+            <section className="card relative overflow-hidden p-6">
+              <div aria-hidden="true" className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-20 blur-2xl" style={{ background: level.color }} />
+              <div className="relative">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">Buyer level</p>
+                <div className="mt-2 flex items-center gap-3">
+                  <span className="emoji text-4xl" aria-hidden="true">{level.icon}</span>
+                  <div>
+                    <div className="font-display text-2xl font-bold" style={{ color: level.color }}>{level.name}</div>
+                    <div className="text-sm text-muted">{naira(spent._sum.amount ?? 0)} spent · {orderCount} order{orderCount === 1 ? '' : 's'}</div>
+                  </div>
+                </div>
+                {nextLevel ? (
+                  <>
+                    <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={Math.round(levelPct)} aria-valuemin={0} aria-valuemax={100} aria-label={`Progress to ${nextLevel.name}`}>
+                      <div className="h-full rounded-full" style={{ width: `${levelPct}%`, background: `linear-gradient(90deg, ${level.color}, ${nextLevel.color})` }} />
+                    </div>
+                    <p className="mt-2 text-xs text-muted">₦{Math.max(0, nextLevel.min - spentNaira).toLocaleString()} more to reach {nextLevel.icon} {nextLevel.name}</p>
+                  </>
+                ) : (
+                  <p className="mt-5 text-sm text-soft">Top level reached. Thank you for being a loyal buyer! 💙</p>
+                )}
+              </div>
+            </section>
+            <section className="card p-6">
+              <div className="flex items-baseline justify-between">
+                <h2 className="text-lg font-semibold text-white">Your spending</h2>
+                <span className="text-xs text-muted">last 6 months</span>
+              </div>
+              <div className="mt-5 flex h-32 items-end gap-3" role="img" aria-label="Spending per month for the last 6 months">
+                {months.map((m) => (
+                  <div key={m.key} className="flex flex-1 flex-col items-center gap-1.5">
+                    <span className="text-[10px] text-muted">{m.total ? `₦${Math.round(m.total / 100).toLocaleString()}` : ''}</span>
+                    <div className="bg-store w-full rounded-t-lg bg-accent" style={{ height: `${Math.max(4, (m.total / maxMonth) * 90)}px`, opacity: m.total ? 1 : 0.25 }} />
+                    <span className="text-xs text-muted">{m.label}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {picks.length > 0 && (
+            <section>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-white">Picked for you</h2>
+                <Link href={base || '/'} className="text-sm font-semibold text-accent-text">Shop all →</Link>
+              </div>
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                {picks.map((l) => (
+                  <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={stockOf(l)} sold={l._count.orders} accent={f.theme ? store.accentColor : undefined} />
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="card p-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-white">Recent orders</h2>
@@ -221,11 +323,19 @@ async function OrdersTab({ customerId, storeId, base, q }: { customerId: string;
   });
   return (
     <section className="space-y-4">
-      <form role="search" className="max-w-md">
-        <input type="hidden" name="tab" value="orders" />
-        <label htmlFor="oq" className="sr-only">Search my orders</label>
-        <input id="oq" name="q" defaultValue={q} placeholder="Search product or login…" className="input" />
-      </form>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <form role="search" className="w-full max-w-md sm:w-auto sm:flex-1">
+          <input type="hidden" name="tab" value="orders" />
+          <label htmlFor="oq" className="sr-only">Search my orders</label>
+          <input id="oq" name="q" defaultValue={q} placeholder="Search product or login…" className="input" />
+        </form>
+        {orders.length > 0 && (
+          <a href={`${base}/account/export`} className="btn btn-ghost" download>
+            ⬇ Download all my logs (.txt)
+          </a>
+        )}
+      </div>
+      {orders.length > 0 && <p className="text-xs text-muted">{orders.length} log{orders.length === 1 ? '' : 's'} · keep a copy somewhere safe and change passwords where you can.</p>}
       {orders.length ? (
         <div className="grid gap-4 lg:grid-cols-2">
           {orders.map((o) => {
@@ -248,6 +358,10 @@ async function OrdersTab({ customerId, storeId, base, q }: { customerId: string;
                   </div>
                   <SecretField label="Password" value={s.password} />
                   {s.notes && <SecretField label="Details" value={s.notes} />}
+                  <div className="flex items-center justify-end gap-1 text-xs text-muted">
+                    Copy login + password
+                    <CopyButton value={`${o.credential.login}:${s.password}${s.notes ? ` | ${s.notes}` : ''}`} label="Copy login and password" />
+                  </div>
                   <ProblemPanel
                     mode="store"
                     orderId={o.id}

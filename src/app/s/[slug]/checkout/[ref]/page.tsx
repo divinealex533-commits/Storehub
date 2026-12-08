@@ -1,13 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Lock, ShieldCheck, Zap } from 'lucide-react';
+import { BadgeCheck, Lock, PackageCheck, ShieldCheck, Star, Wallet, Zap } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requireCustomer } from '@/lib/customerAuth';
 import { formatDate, naira } from '@/lib/format';
 import { availableProviders, confirmPayment } from '@/lib/payments';
 import { releaseExpiredCheckouts } from '@/lib/purchase';
 import { loadStore } from '@/lib/storePage';
-import { payCheckout } from '@/app/actions/customer';
+import { payCheckout, payCheckoutFromWallet } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import ListingThumb from '@/components/ListingThumb';
 import PayMethods from '@/components/PayMethods';
@@ -59,7 +59,14 @@ export default async function CheckoutPage({ params, searchParams }: { params: P
   }
   await releaseExpiredCheckouts(store.id);
   c = (await prisma.checkout.findUnique({ where: { id: c.id }, include }))!;
-  const providers = await availableProviders();
+  const [providers, rating, delivered, fresh] = await Promise.all([
+    availableProviders(),
+    prisma.review.aggregate({ where: { storeId: store.id, hidden: false }, _avg: { rating: true }, _count: true }),
+    prisma.order.count({ where: { storeId: store.id } }),
+    prisma.customer.findUnique({ where: { id: customer.id }, select: { balance: true } }),
+  ]);
+  const balance = fresh?.balance ?? 0;
+  const canWallet = (f.wallet || balance > 0) && balance >= c.amount;
   const at: 1 | 2 | 3 = c.status === 'COMPLETED' ? 3 : 2;
   const full = c.listing.price * c.quantity;
 
@@ -85,7 +92,28 @@ export default async function CheckoutPage({ params, searchParams }: { params: P
               </div>
               {payment === 'failed' && <p className="alert-error mt-5">The payment didn’t go through and you weren’t charged. Try again below.</p>}
               {payment === 'pending' && <p className="mt-5 rounded-xl bg-[#3D2E0A] px-4 py-3 text-sm text-warn">We’re waiting for your bank to confirm. If you paid, refresh this page in a minute.</p>}
-              <ActionForm action={payCheckout} submit={<><Lock className="h-4 w-4" aria-hidden="true" /> Pay {naira(c.amount)}</>} pendingText="Opening secure payment…" className="mt-6 space-y-5" buttonClass="btn btn-primary w-full py-3.5 text-base">
+              {canWallet && (
+                <div className="mt-6 rounded-2xl border border-success/40 bg-[#0F3B2C]/30 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F3B2C] text-success"><Wallet className="h-5 w-5" aria-hidden="true" /></span>
+                      <div>
+                        <div className="font-semibold text-white">Pay from your wallet</div>
+                        <div className="text-xs text-muted">{naira(balance)} available · instant, no payment page</div>
+                      </div>
+                    </div>
+                    <ActionForm action={payCheckoutFromWallet} submit={`Pay ${naira(c.amount)} now`} pendingText="Paying…" className="space-y-2" buttonClass="btn bg-success font-semibold text-ink hover:brightness-110">
+                      <StoreFields storeId={store.id} base={base} />
+                      <input type="hidden" name="reference" value={c.reference} />
+                    </ActionForm>
+                  </div>
+                </div>
+              )}
+              {canWallet && <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wider text-muted"><span className="h-px flex-1 bg-line" />or pay online<span className="h-px flex-1 bg-line" /></div>}
+              {!canWallet && f.wallet && balance > 0 && (
+                <p className="mt-5 text-sm text-muted">Your wallet has {naira(balance)}, which isn’t enough for this order. <Link href={`${base}/account?tab=wallet`} className="text-accent-text">Top up</Link> or pay online below.</p>
+              )}
+              <ActionForm action={payCheckout} submit={<><Lock className="h-4 w-4" aria-hidden="true" /> Pay {naira(c.amount)}</>} pendingText="Opening secure payment…" className={`${canWallet ? '' : 'mt-6 '}space-y-5`} buttonClass="btn btn-primary w-full py-3.5 text-base">
                 <StoreFields storeId={store.id} base={base} />
                 <input type="hidden" name="reference" value={c.reference} />
                 <PayMethods providers={providers} label="Choose how to pay" />
@@ -94,6 +122,21 @@ export default async function CheckoutPage({ params, searchParams }: { params: P
                 <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" /> Secure payment page</div>
                 <div className="flex items-center gap-2"><Zap className="h-4 w-4 text-warn" aria-hidden="true" /> Instant delivery</div>
                 <div className="flex items-center gap-2"><Lock className="h-4 w-4 text-accent-text" aria-hidden="true" /> We never see your card</div>
+              </div>
+              <div className="mt-8 border-t border-line pt-6">
+                <h3 className="text-sm font-semibold text-white">What happens next</h3>
+                <ol className="mt-3 space-y-3 text-sm">
+                  {[
+                    ['You pay', 'On the secure Paystack or Flutterwave page: card, transfer or USSD.'],
+                    ['We deliver instantly', `Your ${c.quantity === 1 ? 'login appears' : `${c.quantity} logins appear`} in My orders the second payment is confirmed.`],
+                    ['You’re protected', 'Login not working? Report it from My orders for a replacement or refund.'],
+                  ].map(([t, d], i) => (
+                    <li key={t} className="flex gap-3">
+                      <span className="bg-store flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-white">{i + 1}</span>
+                      <span><b className="text-white">{t}.</b> <span className="text-muted">{d}</span></span>
+                    </li>
+                  ))}
+                </ol>
               </div>
             </>
           )}
@@ -139,6 +182,13 @@ export default async function CheckoutPage({ params, searchParams }: { params: P
             {c.discount > 0 && <div className="flex justify-between"><dt className="text-muted">Coupon ({c.discount}%)</dt><dd className="text-success">−{naira(full - c.amount)}</dd></div>}
             <div className="flex items-baseline justify-between border-t border-line pt-3"><dt className="font-semibold text-white">Total</dt><dd className="text-store font-display text-2xl font-bold text-white">{naira(c.amount)}</dd></div>
           </dl>
+          <div className="space-y-2 border-t border-line p-5 text-sm">
+            <div className="flex items-center gap-2 font-semibold text-white"><BadgeCheck className="text-store h-4 w-4 text-accent-text" aria-hidden="true" /> {store.name}</div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+              {rating._count > 0 && <span className="flex items-center gap-1"><Star className="h-3.5 w-3.5 text-warn" aria-hidden="true" />{(rating._avg.rating ?? 0).toFixed(1)} ({rating._count} reviews)</span>}
+              <span className="flex items-center gap-1"><PackageCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />{delivered.toLocaleString()} orders delivered</span>
+            </div>
+          </div>
           <div className="border-t border-line bg-panel2/50 px-5 py-3 text-xs text-muted">Order <span className="font-mono text-soft">{c.reference}</span> · {customer.email}</div>
         </aside>
       </div>

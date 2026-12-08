@@ -22,7 +22,8 @@ export async function recoverOnePayment(_: FormState, fd: FormData): Promise<For
   const admin = await requireAdmin();
   if (!rateLimit(`recover:${admin.id}`, 60, 60 * 1000)) return { error: 'Too many checks. Wait a minute.' };
   const input = String(fd.get('ref') ?? '').trim().slice(0, 100);
-  if (!input) return { error: 'Enter the payment reference or transaction ID.' };
+  if (!input) return { error: 'Enter the customer’s email, the payment reference or the transaction ID.' };
+  if (input.includes('@')) return recoverByEmail(input.toLowerCase());
   const r = await recoverPayment(input);
   revalidatePath('/admin/payments');
   if (r.result === 'not_found') return { error: `No payment on this site matches “${input}”. Check the reference on the customer’s receipt (it starts with SHP-).` };
@@ -34,6 +35,32 @@ export async function recoverOnePayment(_: FormState, fd: FormData): Promise<For
   }
   await logActivity({ storeId: p.storeId, actor: 'admin', action: 'payment.recovered', detail: `Admin recovered ${p.reference}: ${who}, ${WHAT[p.purpose] ?? 'credited'}.` });
   return { ok: `Recovered! ${who}: ${WHAT[p.purpose] ?? 'credited'}.` };
+}
+
+/** Every unfinished payment made with this email (last 30 days): check each and credit the paid ones. */
+async function recoverByEmail(email: string): Promise<FormState> {
+  const list = await prisma.payment.findMany({
+    where: { email: { equals: email, mode: 'insensitive' }, createdAt: { gt: new Date(Date.now() - 30 * 86_400_000) } },
+    orderBy: { createdAt: 'desc' },
+    take: 30,
+  });
+  if (!list.length) return { error: `No payments from ${email} in the last 30 days. Check the spelling, or ask for the reference on their receipt.` };
+  const open = list.filter((p) => p.status !== 'SUCCESS');
+  if (!open.length) return { ok: `All ${list.length} payment${list.length === 1 ? '' : 's'} from ${email} are already credited. Nothing to recover.` };
+  const done: string[] = [];
+  const notPaid: string[] = [];
+  for (const p of open) {
+    const r = await recoverPayment(p.reference);
+    if (r.result === 'recovered') {
+      done.push(`${naira(p.amount)} (${WHAT[p.purpose] ?? 'credited'})`);
+      await logActivity({ storeId: p.storeId, actor: 'admin', action: 'payment.recovered', detail: `Admin recovered ${p.reference}: ${p.email} · ${naira(p.amount)} via ${PROVIDER_NAME[p.provider]}.` });
+    } else if (r.result === 'not_paid') {
+      notPaid.push(`${naira(p.amount)}: ${r.gatewayStatus}`);
+    }
+  }
+  revalidatePath('/admin/payments');
+  if (done.length) return { ok: `Recovered ${done.length} for ${email}: ${done.join(', ')}.${notPaid.length ? ` Not paid: ${notPaid.join(', ')}.` : ''}` };
+  return { error: `Checked ${open.length} unfinished payment${open.length === 1 ? '' : 's'} from ${email}. None were actually paid (${notPaid.join(', ') || 'no answer from the gateway'}).` };
 }
 
 /** Checks every unfinished payment from the last 7 days in one go. */
