@@ -18,6 +18,7 @@ async function registration() {
 export default function PushToggle({ what }: { what: string }) {
   const [state, setState] = useState<State>('loading');
   const [error, setError] = useState('');
+  const [test, setTest] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -90,8 +91,26 @@ export default function PushToggle({ what }: { what: string }) {
         </button>
       )}
       {state === 'on' && (
-        <button type="button" onClick={turnOff} className="btn btn-ghost btn-sm">Turn off</button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              setTest('Sending…');
+              try {
+                const r = (await (await fetch('/api/push/test', { method: 'POST' })).json()) as { sent?: number; codes?: unknown[] };
+                setTest(r.sent ? 'Sent! Check your phone.' : `Couldn’t reach this phone (${(r.codes ?? []).join(', ') || 'not registered'}). Turn off, then on again.`);
+              } catch {
+                setTest('Couldn’t send. Try again.');
+              }
+            }}
+            className="btn btn-primary btn-sm"
+          >
+            Send test
+          </button>
+          <button type="button" onClick={turnOff} className="btn btn-ghost btn-sm">Turn off</button>
+        </div>
       )}
+      {test && <p className="w-full text-sm text-soft">{test}</p>}
     </section>
   );
 }

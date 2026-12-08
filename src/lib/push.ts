@@ -31,24 +31,36 @@ export async function vapidKeys(): Promise<VapidKeys> {
 
 const subject = () => `mailto:${process.env.PUSH_CONTACT_EMAIL ?? 'admin@resellers.com'}`;
 
-async function deliver(where: { userId?: string; user?: { role: 'ADMIN' } }, msg: PushMessage) {
+async function deliver(where: { userId?: string; user?: { role: 'ADMIN' } }, msg: PushMessage, codes: (number | string)[] = []) {
   const subs = await prisma.pushSubscription.findMany({ where, take: 50 });
-  if (!subs.length) return;
+  if (!subs.length) return 0;
+  let ok = 0;
   const keys = await vapidKeys();
   await Promise.all(
     subs.map(async (s) => {
       try {
         const status = await sendPush(s, msg, keys, subject());
+        codes.push(status);
+        if (status >= 200 && status < 300) ok++;
         if (status === 404 || status === 410) await prisma.pushSubscription.delete({ where: { id: s.id } }).catch(() => undefined);
-      } catch {
+      } catch (e) {
+        codes.push(e instanceof Error ? e.message.slice(0, 80) : 'error');
         // A phone that can't be reached right now: try again next time.
       }
     }),
   );
+  return ok;
+}
+
+/** Sends a test notification right now; returns how many phones accepted it. */
+export async function sendTestPush(userId: string) {
+  const codes: (number | string)[] = [];
+  const sent = await deliver({ userId }, { title: '🔔 Notifications work!', body: 'You’ll get alerts like this for sales, payments and withdrawals.', url: '/', tag: 'test' }, codes);
+  return { sent, codes };
 }
 
 /** Runs after the response is sent, so notifications never slow down a sale. */
-export function later(fn: () => Promise<void>) {
+export function later(fn: () => Promise<unknown>) {
   try {
     after(() => fn().catch(() => undefined));
   } catch {
