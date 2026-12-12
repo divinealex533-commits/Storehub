@@ -12,7 +12,7 @@ import { storeFromParam } from '@/lib/store';
 import { loadStore } from '@/lib/storePage';
 import { DEFAULT_STORE_ACCENT, storeTier, themeStyleOf } from '@/lib/storeTier';
 import { customerLogout } from '@/app/actions/customer';
-import StoreFields from '@/components/StoreFields';
+import CustomerMenu from '@/components/CustomerMenu';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const store = await storeFromParam((await params).slug);
@@ -117,11 +117,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
                       <Wallet className="text-store h-4 w-4" aria-hidden="true" />₦{(customer.balance / 100).toLocaleString()}
                     </Link>
                   )}
-                  <Link href={`${base}/account`} className="btn btn-primary btn-sm">My account</Link>
-                  <form action={customerLogout} className="hidden sm:block">
-                    <StoreFields storeId={store.id} base={base} />
-                    <button className="rounded-lg px-2 py-2 text-muted hover:text-white">Log out</button>
-                  </form>
+                  <CustomerMenu name={customer.name} balance={`₦${(customer.balance / 100).toLocaleString()}`} base={base} storeId={store.id} logout={customerLogout} />
                 </>
               ) : (
                 <>

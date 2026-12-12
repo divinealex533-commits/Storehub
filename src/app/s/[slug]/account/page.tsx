@@ -7,7 +7,7 @@ import { formatDate, naira, signedNaira, timeAgo } from '@/lib/format';
 import { availableProviders, PROVIDER_NAME } from '@/lib/payments';
 import { loadStore } from '@/lib/storePage';
 import { getSettings, telegramLink, whatsappLink } from '@/lib/settings';
-import { reportStore, revokeApiKey, startTopup } from '@/app/actions/customer';
+import { customerLogout, reportStore, revokeApiKey, startTopup } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import ApiKeyForm from '@/components/ApiKeyForm';
 import CopyButton from '@/components/CopyButton';
@@ -203,6 +203,10 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
           </div>
           <NumbersBanner url={numbersUrl} />
           <PushToggle api="/api/push/customer" extra={{ storeId: store.id, base }} what="Know the moment your order is ready, your wallet is topped up, or sold-out accounts are back in stock." />
+          <form action={customerLogout} className="flex justify-center pt-2">
+            <StoreFields storeId={store.id} base={base} />
+            <button className="btn btn-ghost btn-sm text-danger">Log out</button>
+          </form>
           <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
             <section className="card relative overflow-hidden p-6">
               <div aria-hidden="true" className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-20 blur-2xl" style={{ background: level.color }} />
