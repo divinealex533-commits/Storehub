@@ -155,7 +155,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
                   <span className="emoji" aria-hidden="true">🛒</span> Shop the marketplace
                 </a>
                 {ownStore && (
-                  <a href={`${mainSite}/signup`} className="glow-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white">
+                  <a href={`${mainSite}/signup?as=seller&name=${encodeURIComponent(customer.name)}&email=${encodeURIComponent(customer.email)}`} className="glow-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white">
                     <span className="emoji" aria-hidden="true">🚀</span> Become a seller
                   </a>
                 )}

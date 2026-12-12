@@ -143,7 +143,7 @@ export default async function Home() {
               Get a store with its own dashboard, logs pool and customers. They pay online, logs deliver instantly, and your earnings are one tap from your bank.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/signup" className="btn btn-primary px-7 text-base">Open your store →</Link>
+              <Link href="/signup?as=seller" className="btn btn-primary px-7 text-base">Open your store →</Link>
               <Link href="/marketplace" className="btn btn-ghost px-7 text-base">Browse the marketplace</Link>
             </div>
             <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
@@ -271,7 +271,7 @@ export default async function Home() {
                     </li>
                   ))}
                 </ul>
-                <Link href="/signup" className={`btn mt-6 ${best ? 'btn-primary' : 'btn-ghost'}`}>Get {plan.name}</Link>
+                <Link href="/signup?as=seller" className={`btn mt-6 ${best ? 'btn-primary' : 'btn-ghost'}`}>Get {plan.name}</Link>
               </div>
             );
           })}
@@ -347,7 +347,7 @@ export default async function Home() {
           <div aria-hidden="true" className="auth-grid absolute inset-0 opacity-40" />
           <h2 className="relative font-display text-[clamp(28px,4vw,44px)] font-bold text-white">Open your store in minutes</h2>
           <p className="relative mx-auto mt-3 max-w-lg text-white/80">Sign up, pick a plan, add your logs. Your customers can be buying today.</p>
-          <Link href="/signup" className="btn relative mt-8 bg-white px-8 text-base text-[#1E1B4B] hover:bg-white/90">Start selling →</Link>
+          <Link href="/signup?as=seller" className="btn relative mt-8 bg-white px-8 text-base text-[#1E1B4B] hover:bg-white/90">Start selling →</Link>
         </div>
       </section>
     </>

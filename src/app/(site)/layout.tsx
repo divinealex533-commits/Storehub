@@ -28,7 +28,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
             ) : (
               <>
                 <Link href="/login" className="rounded-lg px-2.5 py-2 font-medium text-soft hover:text-white">Log in</Link>
-                <Link href="/signup" className="btn btn-primary btn-sm">Start selling</Link>
+                <Link href="/signup" className="btn btn-primary btn-sm">Sign up</Link>
               </>
             )}
           </nav>

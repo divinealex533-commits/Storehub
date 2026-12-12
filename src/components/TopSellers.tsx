@@ -33,7 +33,7 @@ export default async function TopSellers() {
           <h2 id="top-sellers" className="h-section mt-2">Top stores this week</h2>
           <p className="mt-1 text-soft">The sellers with the most sales in the last 7 days. Updated live.</p>
         </div>
-        <Link href="/signup" className="text-sm font-semibold text-accent-text">Get your store on this board →</Link>
+        <Link href="/signup?as=seller" className="text-sm font-semibold text-accent-text">Get your store on this board →</Link>
       </div>
       <ol className="mt-6 space-y-3">
         {top.map((t, i) => {

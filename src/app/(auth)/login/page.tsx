@@ -3,6 +3,7 @@ import { login } from '@/app/actions/auth';
 import ActionForm from '@/components/ActionForm';
 import PasswordInput from '@/components/PasswordInput';
 import ForgotPassword from '@/components/ForgotPassword';
+import { prisma } from '@/lib/db';
 import { getSettings, whatsappLink } from '@/lib/settings';
 
 export const metadata = { title: 'Log in' };
@@ -10,6 +11,7 @@ export const metadata = { title: 'Log in' };
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
   const s = await getSettings();
+  const buyerSlug = (await prisma.store.findFirst({ where: { owner: { role: 'ADMIN' } }, orderBy: { createdAt: 'asc' }, select: { slug: true } }))?.slug;
   return (
     <>
       <h1 className="font-display text-2xl font-bold text-white">Seller log in</h1>
@@ -32,7 +34,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
         <span className="h-px flex-1 bg-line" />New here?<span className="h-px flex-1 bg-line" />
       </div>
-      <Link href="/signup" className="btn btn-ghost w-full border-accent/60 text-white hover:bg-accent/10">Sign up and open a store</Link>
+      <div className="grid grid-cols-2 gap-2">
+        <Link href="/signup?as=buyer" className="btn btn-ghost w-full border-accent/60 text-white hover:bg-accent/10">🛍️ Sign up to buy</Link>
+        <Link href="/signup?as=seller" className="btn btn-ghost w-full border-accent/60 text-white hover:bg-accent/10">🏪 Sign up to sell</Link>
+      </div>
+      {buyerSlug && (
+        <p className="mt-4 text-center text-sm text-muted">
+          Signed up as a buyer? <Link href={`/s/${buyerSlug}/login`} className="font-semibold text-accent-text">Buyer log in</Link>
+        </p>
+      )}
       <p className="mt-4 text-center text-sm text-muted">
         Want to resell with our API? <Link href="/api-signup" className="font-semibold text-accent-text">Sign up as a reseller</Link>
       </p>
