@@ -74,7 +74,10 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
 
   const { numbersUrl } = await getSettings();
   // On a seller's own domain the marketplace lives on the main site.
-  const marketplaceUrl = `${base ? '' : (process.env.SITE_URL ?? 'https://resellersmarketplace.store')}/marketplace`;
+  const mainSite = base ? '' : (process.env.SITE_URL ?? 'https://resellersmarketplace.store');
+  const marketplaceUrl = `${mainSite}/marketplace`;
+  // "Become a seller" only in the site's own (admin's) store, never inside another seller's shop
+  const ownStore = (await prisma.user.findUnique({ where: { id: store.ownerId }, select: { role: true } }))?.role === 'ADMIN';
   const [orderCount, spent, lastOrder, waiting, recent, myOrders6m] = await Promise.all([
     prisma.order.count({ where: { customerId: customer.id } }),
     prisma.order.aggregate({ where: { customerId: customer.id }, _sum: { amount: true } }),
@@ -147,9 +150,17 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
             <div>
               <h1 className="font-display text-2xl font-bold text-white sm:text-3xl">Hi, {customer.name.split(' ')[0]}</h1>
               <p className="text-sm text-muted">{customer.email} · customer since {formatDate(customer.createdAt)}</p>
-              <a href={marketplaceUrl} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110">
-                <span className="emoji" aria-hidden="true">🛒</span> Shop the marketplace
-              </a>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <a href={marketplaceUrl} className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110">
+                  <span className="emoji" aria-hidden="true">🛒</span> Shop the marketplace
+                </a>
+                {ownStore && (
+                  <a href={`${mainSite}/signup`} className="glow-btn inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white">
+                    <span className="emoji" aria-hidden="true">🚀</span> Become a seller
+                  </a>
+                )}
+              </div>
+              {ownStore && <p className="mt-2 text-xs text-muted">Open your own store, sell logs and earn. Takes 2 minutes.</p>}
             </div>
           </div>
           <div className="flex gap-6 text-right">

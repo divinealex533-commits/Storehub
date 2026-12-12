@@ -312,3 +312,40 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .welcome-pop, .welcome-emoji { animation: none; }
 }
+
+/* Glowing call-to-action ("Become a seller") */
+.glow-btn {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(110deg, #f97316, #db2777 45%, #7c3aed);
+  background-size: 200% 100%;
+  box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.55), 0 8px 24px -8px rgba(219, 39, 119, 0.8);
+  animation: glowPulse 2.2s ease-in-out infinite, glowShift 4s linear infinite;
+  overflow: hidden;
+}
+.glow-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: glowShine 2.8s ease-in-out infinite;
+}
+.glow-btn:hover {
+  filter: brightness(1.1);
+}
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.55), 0 8px 24px -8px rgba(219, 39, 119, 0.8); }
+  50% { box-shadow: 0 0 0 7px rgba(249, 115, 22, 0), 0 10px 32px -6px rgba(219, 39, 119, 1); }
+}
+@keyframes glowShift {
+  to { background-position: -200% 0; }
+}
+@keyframes glowShine {
+  0%, 55% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glow-btn, .glow-btn::after { animation: none; }
+}
