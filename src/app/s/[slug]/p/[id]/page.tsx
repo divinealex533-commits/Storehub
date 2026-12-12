@@ -103,7 +103,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <div className="mt-4 grid gap-8 lg:grid-cols-[1.1fr_1fr]">
         <div className="space-y-5">
           <div className="card aspect-[16/10] overflow-hidden">
-            <ListingThumb id={listing.id} imageAt={listing.imageAt} platform={listing.platform} className="text-6xl" />
+            <ListingThumb id={listing.id} imageAt={listing.imageAt} platform={listing.platform} categoryId={listing.categoryId} className="text-6xl" />
           </div>
           {listing.description && (
             <section className="card p-6">
@@ -213,7 +213,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <h2 className="mb-5 font-display text-2xl font-bold text-white">More from {store.name}</h2>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {related.map((l) => (
-              <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={stockOf(l)} accent={f.theme ? store.accentColor : undefined} />
+              <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} categoryId={l.categoryId} stock={stockOf(l)} accent={f.theme ? store.accentColor : undefined} />
             ))}
           </div>
         </section>

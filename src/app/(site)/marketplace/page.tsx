@@ -78,6 +78,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
               platform={l.platform}
               price={l.price}
               imageAt={l.imageAt}
+              categoryId={l.categoryId}
               stock={stockOf(l)}
               storeName={l.store.name}
               pro={l.store.plan === 'PRO'}

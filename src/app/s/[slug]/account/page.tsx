@@ -252,7 +252,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
               </div>
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 {picks.map((l) => (
-                  <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} stock={stockOf(l)} sold={l._count.orders} accent={f.theme ? store.accentColor : undefined} />
+                  <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} categoryId={l.categoryId} stock={stockOf(l)} sold={l._count.orders} accent={f.theme ? store.accentColor : undefined} />
                 ))}
               </div>
             </section>

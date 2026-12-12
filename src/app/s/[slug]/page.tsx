@@ -77,6 +77,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
       platform={l.platform}
       price={l.price}
       imageAt={l.imageAt}
+      categoryId={l.categoryId}
       stock={stockOf(l)}
       accent={premium ? store.accentColor : undefined}
       rating={ratingOf(l.id)}

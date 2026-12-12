@@ -251,6 +251,7 @@ export async function addCategory(_: FormState, fd: FormData): Promise<FormState
   } catch {
     return { error: 'That category already exists.' };
   }
+  revalidateTag('categories');
   done();
   return { ok: `Category “${name}” added.` };
 }
@@ -268,6 +269,7 @@ export async function setCategoryIcon(_: FormState, fd: FormData): Promise<FormS
     prisma.categoryIcon.upsert({ where: { categoryId: id }, create: { categoryId: id, ...icon.image }, update: icon.image }),
     prisma.category.update({ where: { id }, data: { iconAt: new Date() } }),
   ]);
+  revalidateTag('categories');
   done();
   return { ok: 'Icon saved.' };
 }
@@ -276,12 +278,14 @@ export async function removeCategoryIcon(fd: FormData) {
   await requireAdmin();
   const id = String(fd.get('id') ?? '');
   await prisma.$transaction([prisma.categoryIcon.deleteMany({ where: { categoryId: id } }), prisma.category.updateMany({ where: { id }, data: { iconAt: null } })]);
+  revalidateTag('categories');
   done();
 }
 
 export async function deleteCategory(fd: FormData) {
   await requireAdmin();
   await prisma.category.delete({ where: { id: String(fd.get('id')) } });
+  revalidateTag('categories');
   done();
 }
 

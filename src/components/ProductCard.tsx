@@ -10,6 +10,8 @@ export type ProductCardProps = {
   platform: string;
   price: number;
   imageAt: Date | null;
+  /** Used for the picture when the product has no photo */
+  categoryId?: string | null;
   stock: number;
   storeName?: string;
   pro?: boolean;
@@ -35,7 +37,7 @@ export default function ProductCard(p: ProductCardProps) {
       className={`card group relative flex flex-col overflow-hidden transition duration-200 hover:-translate-y-1 hover:border-line2 hover:shadow-[0_18px_40px_-20px_rgba(0,0,0,0.8)] ${soldOut ? 'opacity-70' : ''}`}
     >
       <div className="relative aspect-[16/10] overflow-hidden">
-        <ListingThumb id={p.id} imageAt={p.imageAt} platform={p.platform} className="transition duration-300 group-hover:scale-[1.05]" />
+        <ListingThumb id={p.id} imageAt={p.imageAt} platform={p.platform} categoryId={p.categoryId} className="transition duration-300 group-hover:scale-[1.05]" />
         <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/60 to-transparent" />
         <span className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-xs font-semibold backdrop-blur ${soldOut ? 'bg-[#3A1520]/90 text-danger' : low ? 'bg-[#3D2E0A]/90 text-warn' : 'bg-black/60 text-white'}`}>
           {soldOut ? 'Sold out' : low ? `Only ${p.stock} left` : `${p.stock.toLocaleString()} in stock`}

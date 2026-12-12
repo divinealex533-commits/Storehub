@@ -90,7 +90,7 @@ export default async function ListingsPage() {
               <li key={l.id} className="rounded-2xl border border-line bg-panel2/50 p-4">
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-line">
-                    <ListingThumb id={l.id} imageAt={l.imageAt} platform={l.platform} className="text-base" />
+                    <ListingThumb id={l.id} imageAt={l.imageAt} platform={l.platform} categoryId={l.categoryId} className="text-base" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-white">{l.title}</div>

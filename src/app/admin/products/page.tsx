@@ -60,7 +60,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
                 <tr key={l.id}>
                   <td>
                     <div className="flex items-center gap-3">
-                      <div className="h-10 w-14 shrink-0 overflow-hidden rounded-lg"><ListingThumb id={l.id} imageAt={l.imageAt} platform={l.platform} className="text-sm" /></div>
+                      <div className="h-10 w-14 shrink-0 overflow-hidden rounded-lg"><ListingThumb id={l.id} imageAt={l.imageAt} platform={l.platform} categoryId={l.categoryId} className="text-sm" /></div>
                       <div><a href={`/s/${l.store.slug}/p/${l.id}`} target="_blank" rel="noopener noreferrer" className="text-white hover:text-accent-text">{l.title}</a><div className="text-xs text-muted">{l.category?.name ?? 'No category'} · {l.platform}</div></div>
                     </div>
                   </td>
