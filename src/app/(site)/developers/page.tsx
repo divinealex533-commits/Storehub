@@ -8,7 +8,7 @@ export const metadata = { title: 'API for resellers' };
 export const dynamic = 'force-dynamic';
 
 function Code({ children }: { children: string }) {
-  return <pre className="overflow-x-auto rounded-xl bg-[#070B17] p-4 font-mono text-[13px] leading-relaxed text-soft">{children}</pre>;
+  return <pre className="max-w-full overflow-x-auto rounded-xl bg-[#070B17] p-4 font-mono text-[13px] leading-relaxed text-soft">{children}</pre>;
 }
 
 const ENDPOINTS = [
@@ -36,7 +36,7 @@ export default async function DevelopersPage() {
   const cta = session?.role === 'RESELLER' ? { href: '/reseller', label: 'Go to your API dashboard' } : session ? null : { href: '/api-signup', label: 'Get API access' };
 
   return (
-    <div className="container-x space-y-10 py-12">
+    <div className="container-x min-w-0 space-y-10 overflow-x-clip py-12">
       <section className="relative overflow-hidden rounded-3xl border border-line bg-panel p-8 sm:p-10">
         <div aria-hidden="true" className="auth-glow absolute inset-0" />
         <div className="relative max-w-2xl">
@@ -50,7 +50,7 @@ export default async function DevelopersPage() {
         </div>
       </section>
 
-      <section id="quick-start" className="grid scroll-mt-20 gap-4 md:grid-cols-4">
+      <section id="quick-start" className="grid scroll-mt-20 grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
         {[
           ['Create an API account', 'Sign up as a reseller (separate from a seller account).'],
           ['Top up your wallet', 'With Flutterwave or Paystack. Purchases are paid from it.'],
@@ -68,8 +68,8 @@ export default async function DevelopersPage() {
       <section className="space-y-4">
         <h2 className="font-display text-2xl font-bold text-white">Basics</h2>
         <div className="card space-y-3 p-6 text-sm text-soft">
-          <p>Base URL: <code className="font-mono text-white">{base}</code></p>
-          <p>Send your key in a header: <code className="font-mono text-white">Authorization: Bearer sk_live_…</code></p>
+          <p>Base URL: <code className="break-all font-mono text-white">{base}</code></p>
+          <p>Send your key in a header: <code className="break-all font-mono text-white">Authorization: Bearer sk_live_…</code></p>
           <p>Prices are in naira. Every response has <code className="font-mono">"ok": true</code> or <code className="font-mono">"ok": false</code> with an <code className="font-mono">error</code> code and message. Limit: 120 requests a minute per key.</p>
         </div>
       </section>
@@ -92,8 +92,8 @@ export default async function DevelopersPage() {
         </div>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-3">
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="min-w-0 space-y-3">
           <h2 className="font-display text-xl font-bold text-white">List products</h2>
           <Code>{`curl ${base}/products?in_stock=1 \\
   -H "Authorization: Bearer sk_live_YOUR_KEY"`}</Code>
@@ -110,7 +110,7 @@ export default async function DevelopersPage() {
   }]
 }`}</Code>
         </div>
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <h2 className="font-display text-xl font-bold text-white">Buy</h2>
           <Code>{`curl -X POST ${base}/orders \\
   -H "Authorization: Bearer sk_live_YOUR_KEY" \\
@@ -130,7 +130,7 @@ export default async function DevelopersPage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="min-w-0 space-y-3">
         <h2 className="font-display text-xl font-bold text-white">JavaScript example</h2>
         <Code>{`const API = '${base}';
 const headers = { Authorization: 'Bearer ' + process.env.MARKETPLACE_API_KEY, 'Content-Type': 'application/json' };
