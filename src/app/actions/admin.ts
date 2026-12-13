@@ -237,7 +237,7 @@ export async function addCategory(_: FormState, fd: FormData): Promise<FormState
   await requireAdmin();
   const name = String(fd.get('name') ?? '').trim().slice(0, 40);
   if (name.length < 2) return { error: 'Enter a category name.' };
-  const icon = await readImage(fd.get('icon'), 500 * 1024);
+  const icon = await readImage(fd.get('icon'), 3 * 1024 * 1024);
   if ('error' in icon) return { error: icon.error };
   try {
     await prisma.category.create({
@@ -260,7 +260,7 @@ export async function addCategory(_: FormState, fd: FormData): Promise<FormState
 export async function setCategoryIcon(_: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
   const id = String(fd.get('id') ?? '');
-  const icon = await readImage(fd.get('icon'), 500 * 1024);
+  const icon = await readImage(fd.get('icon'), 3 * 1024 * 1024);
   if ('error' in icon) return { error: icon.error };
   if (!icon.image) return { error: 'Choose an image first.' };
   const cat = await prisma.category.findUnique({ where: { id }, select: { id: true } });
@@ -271,7 +271,7 @@ export async function setCategoryIcon(_: FormState, fd: FormData): Promise<FormS
   ]);
   revalidateTag('categories');
   done();
-  return { ok: 'Icon saved.' };
+  return { ok: 'Picture saved. It now shows on this category and its products.' };
 }
 
 export async function removeCategoryIcon(fd: FormData) {

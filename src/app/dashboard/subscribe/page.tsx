@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import ImageInput from '@/components/ImageInput';
 import { prisma } from '@/lib/db';
 import { requireSeller } from '@/lib/auth';
 import { formatDate, naira } from '@/lib/format';
@@ -144,7 +145,7 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
               </div>
               <div>
                 <label htmlFor="proof" className="label">Receipt screenshot</label>
-                <input id="proof" name="proof" type="file" accept="image/*" required className="input py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-line file:px-3 file:py-1.5 file:text-soft" />
+                <ImageInput id="proof" name="proof" required maxSide={1600} className="input py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-line file:px-3 file:py-1.5 file:text-soft" />
               </div>
             </ActionForm>
           )}

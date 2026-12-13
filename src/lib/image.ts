@@ -9,7 +9,7 @@ export function imageType(buf: Buffer): string | null {
 /** Reads an uploaded image from a form. Returns null if none, or an error message. */
 export async function readImage(file: FormDataEntryValue | null, maxBytes: number) {
   if (!(file instanceof File) || file.size === 0) return { image: null };
-  if (file.size > maxBytes) return { error: `Image is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB).` };
+  if (file.size > maxBytes) return { error: `Image is too large (max ${maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / 1024 / 1024)} MB` : `${Math.round(maxBytes / 1024)} KB`}). Try a smaller picture or a screenshot of it.` };
   const buf = Buffer.from(await file.arrayBuffer());
   const type = imageType(buf);
   if (!type) return { error: 'Image must be a JPG, PNG or WebP.' };

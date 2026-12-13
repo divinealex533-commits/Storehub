@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes } from 'react';
+import ImageInput from '@/components/ImageInput';
 import { THEME_STYLES, themeStyleOf } from '@/lib/storeTier';
 import { requireSeller } from '@/lib/auth';
 import { features, hasPlan } from '@/lib/plans';
@@ -98,7 +99,7 @@ export default async function StoreSettingsPage() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={`/api/stores/${store.id}/logo?v=${store.logoAt.getTime()}`} alt="Current logo" className="h-14 w-14 rounded-xl border border-line object-cover" />
                 )}
-                <input id="logo" name="logo" type="file" accept="image/*" className="input py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-line file:px-3 file:py-1.5 file:text-soft" />
+                <ImageInput id="logo" name="logo" maxSide={512} className="input py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-line file:px-3 file:py-1.5 file:text-soft" />
               </div>
               {store.logoAt && <label className="mt-2 flex items-center gap-2 text-sm text-soft"><input type="checkbox" name="removeLogo" className="accent-accent" /> Remove logo</label>}
             </div>

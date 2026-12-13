@@ -1,4 +1,5 @@
 import CategorySelect from './CategorySelect';
+import ImageInput from '@/components/ImageInput';
 
 type Cat = { id: string; name: string; emoji: string };
 
@@ -40,7 +41,7 @@ export default function ListingFields({
       </div>
       <div>
         <label htmlFor={`${idPrefix}-image`} className="label">Photo (optional)</label>
-        <input id={`${idPrefix}-image`} name="image" type="file" accept="image/*" className="input py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-line file:px-3 file:py-1.5 file:text-soft" />
+        <ImageInput id={`${idPrefix}-image`} name="image" maxSide={1200} className="input py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-line file:px-3 file:py-1.5 file:text-soft" />
       </div>
     </>
   );
