@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import { prisma } from '@/lib/db';
 import { requireCustomer } from '@/lib/customerAuth';
-import { decryptSecret } from '@/lib/crypto';
 import { formatDate, naira, signedNaira, timeAgo } from '@/lib/format';
 import { availableProviders, PROVIDER_NAME } from '@/lib/payments';
 import { loadStore } from '@/lib/storePage';
@@ -11,18 +10,19 @@ import { customerLogout, reportStore, revokeApiKey, startTopup } from '@/app/act
 import ActionForm from '@/components/ActionForm';
 import ApiKeyForm from '@/components/ApiKeyForm';
 import CopyButton from '@/components/CopyButton';
+import CredentialsBox from '@/components/CredentialsBox';
+import { orderRef } from '@/components/OrderView';
+import { credentialLine } from '@/lib/credentialLine';
 import ListingThumb from '@/components/ListingThumb';
 import NumbersBanner from '@/components/NumbersBanner';
 import PushToggle from '@/components/PushToggle';
 import PayMethods from '@/components/PayMethods';
-import ProblemPanel from '@/components/ProblemPanel';
 import ProductCard from '@/components/ProductCard';
 import { stockOf } from '@/lib/stock';
 import StoreFields from '@/components/StoreFields';
 import SubmitButton from '@/components/SubmitButton';
 import Avatar from '@/components/ui/Avatar';
 import EmptyState from '@/components/ui/EmptyState';
-import SecretField from '@/components/ui/SecretField';
 import Tabs from '@/components/ui/Tabs';
 
 export const metadata = { title: 'My account' };
@@ -44,14 +44,6 @@ const LEVELS = [
 ];
 
 const PAY_STATUS = { PENDING: ['Pending', 'bg-[#3D2E0A] text-warn'], SUCCESS: ['Successful', 'bg-[#0F3B2C] text-success'], FAILED: ['Failed', 'bg-[#3A1520] text-danger'] } as const;
-
-function secretOf(enc: string) {
-  try {
-    return decryptSecret(enc);
-  } catch {
-    return { password: '(could not read)', notes: '' };
-  }
-}
 
 export default async function AccountPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ bought?: string; payment?: string; tab?: string; q?: string }> }) {
   const { store, base, f } = await loadStore(params);
@@ -336,13 +328,12 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
 }
 
 async function OrdersTab({ customerId, storeId, base, q }: { customerId: string; storeId: string; base: string; q?: string }) {
-  const { problemWindowHours } = await getSettings();
   const orders = await prisma.order.findMany({
     where: { customerId, ...(q ? { OR: [{ listing: { title: { contains: q, mode: 'insensitive' } } }, { credential: { login: { contains: q, mode: 'insensitive' } } }] } : {}) },
     orderBy: { createdAt: 'desc' },
     take: 200,
     include: {
-      listing: { select: { id: true, title: true, platform: true, imageAt: true } },
+      listing: { select: { id: true, title: true, platform: true, imageAt: true, categoryId: true } },
       credential: { select: { login: true, secretEnc: true } },
       problem: { include: { replacement: { select: { login: true, secretEnc: true } } } },
     },
@@ -365,43 +356,29 @@ async function OrdersTab({ customerId, storeId, base, q }: { customerId: string;
       {orders.length ? (
         <div className="grid gap-4 lg:grid-cols-2">
           {orders.map((o) => {
-            const s = secretOf(o.credential.secretEnc);
+            const replaced = o.problem?.replacement;
+            const refunded = o.problem?.status === 'REFUNDED';
+            const lines = refunded
+              ? []
+              : [
+                  ...(replaced ? [credentialLine(replaced.login, replaced.secretEnc, 'New (replacement)')] : []),
+                  credentialLine(o.credential.login, o.credential.secretEnc, replaced ? 'Original' : undefined),
+                ];
             return (
               <article key={o.id} className="card overflow-hidden">
-                <header className="flex items-center gap-3 border-b border-line p-4">
-                  <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg"><ListingThumb id={o.listing.id} imageAt={o.listing.imageAt} platform={o.listing.platform} className="text-sm" /></div>
+                <Link href={`${base}/account/orders/${o.id}`} className="flex items-center gap-3 border-b border-line p-4 hover:bg-white/[0.02]">
+                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl"><ListingThumb id={o.listing.id} imageAt={o.listing.imageAt} platform={o.listing.platform} categoryId={o.listing.categoryId} className="text-sm" /></div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-semibold text-white">{o.listing.title}</div>
-                    <div className="text-xs text-muted">{formatDate(o.createdAt)} · {naira(o.amount)}</div>
+                    <div className="line-clamp-2 font-semibold leading-snug text-white">{o.listing.title}</div>
+                    <div className="mt-0.5 text-xs text-muted">{formatDate(o.createdAt)} · {naira(o.amount)} · <span className="font-mono">{orderRef(o.id)}</span></div>
                   </div>
-                  {o.problem?.status === 'REPLACED' ? <span className="badge bg-[#10294A] text-[#7DB8FF]">Replaced</span> : o.problem?.status === 'REFUNDED' ? <span className="badge bg-line text-soft">Refunded</span> : <span className="badge bg-[#0F3B2C] text-success">Delivered</span>}
-                </header>
-                <div className="space-y-2 p-4">
-                  <div className="flex items-center gap-2 rounded-lg bg-ink px-3 py-2">
-                    <span className="w-16 shrink-0 text-xs text-muted">Login</span>
-                    <span className="min-w-0 flex-1 break-all font-mono text-sm text-white">{o.credential.login}</span>
-                    <CopyButton value={o.credential.login} label="Login" />
-                  </div>
-                  <SecretField label="Password" value={s.password} />
-                  {s.notes && <SecretField label="Details" value={s.notes} />}
-                  <div className="flex items-center justify-end gap-1 text-xs text-muted">
-                    Copy login + password
-                    <CopyButton value={`${o.credential.login}:${s.password}${s.notes ? ` | ${s.notes}` : ''}`} label="Copy login and password" />
-                  </div>
-                  <ProblemPanel
-                    mode="store"
-                    orderId={o.id}
-                    storeId={storeId}
-                    base={base}
-                    reportUntil={new Date(o.createdAt.getTime() + problemWindowHours * 3_600_000)}
-                    problem={
-                      o.problem
-                        ? { ...o.problem, replacement: o.problem.replacement ? { login: o.problem.replacement.login, ...secretOf(o.problem.replacement.secretEnc) } : null }
-                        : null
-                    }
-                  />
-                  <div className="flex justify-end pt-1">
+                  {o.problem?.status === 'REPLACED' ? <span className="badge bg-[#10294A] text-[#7DB8FF]">Replaced</span> : refunded ? <span className="badge bg-line text-soft">Refunded</span> : o.problem && ['OPEN', 'ESCALATED'].includes(o.problem.status) ? <span className="badge bg-[#3D2E0A] text-warn">Reported</span> : <span className="badge bg-[#0F3B2C] text-success">Completed</span>}
+                </Link>
+                <div className="space-y-3 p-3 sm:p-4">
+                  {refunded ? <p className="px-1 text-sm text-soft">Refunded to your wallet.</p> : <CredentialsBox lines={lines} download={false} />}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                     <Link href={`${base}/p/${o.listing.id}#reviews`} className="text-xs font-semibold text-accent-text">★ Rate this product</Link>
+                    <Link href={`${base}/account/orders/${o.id}`} className="btn btn-ghost btn-sm">Open order · download · report</Link>
                   </div>
                 </div>
               </article>

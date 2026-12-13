@@ -55,7 +55,7 @@ export default async function ResellerOrders({ searchParams }: { searchParams: P
                   return (
                     <tr key={o.id}>
                       <td className="whitespace-nowrap text-muted">{formatDate(o.createdAt)}</td>
-                      <td className="text-white">{o.listing.title}</td>
+                      <td><Link href={`/reseller/orders/${o.id}`} className="font-medium text-white hover:underline">{o.listing.title}</Link><div className="font-mono text-xs text-accent-text">Open order →</div></td>
                       <td className="text-soft">{o.store.name}</td>
                       <td className="break-all font-mono text-soft">{o.credential.login}</td>
                       <td><span className="flex items-center gap-1 font-mono text-soft">{s.password}<CopyButton value={s.password} label="Password" /></span>{s.notes && <div className="text-xs text-muted">{s.notes}</div>}</td>
