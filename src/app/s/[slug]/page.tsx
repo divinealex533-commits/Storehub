@@ -99,7 +99,8 @@ export default async function Storefront({ params, searchParams }: { params: Pro
   const stats = [
     { label: 'Products', value: visible.length.toLocaleString() },
     { label: 'In stock', value: inStock.toLocaleString() },
-    { label: 'Orders delivered', value: delivered.toLocaleString() },
+    // A real count once there are enough orders to mean something; until then a true promise instead of "0"
+    delivered >= 10 ? { label: 'Orders delivered', value: delivered.toLocaleString() } : { label: 'Instant delivery', value: '⚡ 24/7' },
     { label: 'Rating', value: reviewCount ? `${avgRating.toFixed(1)}★` : 'New' },
   ];
 
