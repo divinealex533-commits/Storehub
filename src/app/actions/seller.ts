@@ -519,3 +519,30 @@ export async function toggleReview(fd: FormData) {
   await prisma.review.updateMany({ where: { id: String(fd.get('id')), storeId: store.id }, data: { hidden: fd.get('hidden') === 'true' } });
   done();
 }
+
+/* ───────── Flash deals ───────── */
+
+function dealInput(fd: FormData) {
+  const percent = Math.round(Number(fd.get('percent')));
+  const hours = Math.round(Number(fd.get('hours')));
+  if (!(percent >= 5 && percent <= 90)) return { error: 'Choose a discount between 5% and 90%.' } as const;
+  if (!(hours >= 1 && hours <= 72)) return { error: 'Choose how long the deal runs (1 hour to 3 days).' } as const;
+  return { percent, endsAt: new Date(Date.now() + hours * 3_600_000) } as const;
+}
+
+/** Seller: put one of their products on a flash deal (shown with a countdown on the home page). */
+export async function startDeal(_: FormState, fd: FormData): Promise<FormState> {
+  const { store } = await requireSeller();
+  const d = dealInput(fd);
+  if ('error' in d) return { error: d.error };
+  const r = await prisma.listing.updateMany({ where: { id: String(fd.get('id')), storeId: store.id }, data: { dealPercent: d.percent, dealEndsAt: d.endsAt } });
+  if (!r.count) return { error: 'Product not found.' };
+  done();
+  return { ok: `Deal live: ${d.percent}% off. It shows in “Deals ending soon”.` };
+}
+
+export async function endDeal(fd: FormData) {
+  const { store } = await requireSeller();
+  await prisma.listing.updateMany({ where: { id: String(fd.get('id')), storeId: store.id }, data: { dealPercent: 0, dealEndsAt: null } });
+  done();
+}

@@ -386,3 +386,23 @@ export async function clearSiteErrors() {
   await prisma.activity.deleteMany({ where: { action: 'site.error' } });
   revalidatePath('/admin/health');
 }
+
+/* ───────── Flash deals (admin: any product, e.g. YoungPG items in the official store) ───────── */
+
+export async function adminStartDeal(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const percent = Math.round(Number(fd.get('percent')));
+  const hours = Math.round(Number(fd.get('hours')));
+  if (!(percent >= 5 && percent <= 90) || !(hours >= 1 && hours <= 72)) return { error: 'Choose a discount and how long.' };
+  await prisma.listing.update({ where: { id: String(fd.get('id')) }, data: { dealPercent: percent, dealEndsAt: new Date(Date.now() + hours * 3_600_000) } });
+  revalidatePath('/admin/supplier');
+  revalidatePath('/', 'layout');
+  return { ok: `Deal live: ${percent}% off (YoungPG items never go below what YoungPG charges you).` };
+}
+
+export async function adminEndDeal(fd: FormData) {
+  await requireAdmin();
+  await prisma.listing.update({ where: { id: String(fd.get('id')) }, data: { dealPercent: 0, dealEndsAt: null } });
+  revalidatePath('/admin/supplier');
+  revalidatePath('/', 'layout');
+}

@@ -6,6 +6,8 @@ import { getSettings } from '@/lib/settings';
 import { SUPPLIER, checkSupplierBalance, supplierConfigured, supplierState } from '@/lib/supplier';
 import { recoverSupplierOrders, saveSupplierAlert, saveSupplierMarkup, syncSupplierNow, toggleSupplierProduct } from '@/app/actions/supplier';
 import ActionForm from '@/components/ActionForm';
+import DealControls from '@/components/DealControls';
+import { adminEndDeal, adminStartDeal } from '@/app/actions/admin';
 import Help from '@/components/Help';
 import PageTitle from '@/components/PageTitle';
 import SubmitButton from '@/components/SubmitButton';
@@ -154,11 +156,12 @@ export default async function SupplierPage({ searchParams }: { searchParams: Pro
                   <td className="font-semibold text-white">{naira(p.price)}</td>
                   <td className={p.supplierStock ? 'text-success' : 'text-danger'}>{p.supplierStock.toLocaleString()}</td>
                   <td className="text-soft">{p._count.orders}</td>
-                  <td>
+                  <td className="min-w-[220px] space-y-2">
                     <form action={toggleSupplierProduct}>
                       <input type="hidden" name="id" value={p.id} />
                       <SubmitButton className="btn btn-ghost btn-sm" pendingText="…">{p.hiddenByAdmin ? 'Show' : 'Hide'}</SubmitButton>
                     </form>
+                    <DealControls id={p.id} percent={p.dealPercent} endsAt={p.dealEndsAt} start={adminStartDeal} end={adminEndDeal} />
                   </td>
                 </tr>
               ))}

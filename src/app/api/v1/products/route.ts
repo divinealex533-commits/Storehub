@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { dealOf, livePrice } from '@/lib/deal';
 import { stockOf } from '@/lib/stock';
 import { prisma } from '@/lib/db';
 import { publicListingWhere } from '@/lib/marketplace';
@@ -42,7 +43,8 @@ export async function GET(req: NextRequest) {
       description: l.description,
       category: l.category ? { id: l.category.id, name: l.category.name } : null,
       store: { name: l.store.name, slug: l.store.slug },
-      price: ngn(l.price),
+      price: ngn(livePrice(l)),
+      ...(dealOf(l) ? { regular_price: ngn(l.price), deal_ends_at: dealOf(l)!.endsAt.toISOString() } : {}),
       currency: 'NGN',
       stock: stockOf(l),
     })),

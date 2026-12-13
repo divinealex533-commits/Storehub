@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { naira } from '@/lib/format';
 import ListingThumb from './ListingThumb';
 import Stars from './Stars';
+import Countdown from './Countdown';
 
 export type ProductCardProps = {
   href: string;
@@ -22,6 +23,8 @@ export type ProductCardProps = {
   /** Best-seller position (1, 2, 3…) */
   rank?: number;
   sold?: number;
+  /** Running flash deal: price is already the deal price; `was` is the normal price */
+  deal?: { percent: number; endsAt: Date; was: number } | null;
 };
 
 /** Low stock is shown as a bar that empties as stock runs out. */
@@ -42,7 +45,9 @@ export default function ProductCard(p: ProductCardProps) {
         <span className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-xs font-semibold backdrop-blur ${soldOut ? 'bg-[#3A1520]/90 text-danger' : low ? 'bg-[#3D2E0A]/90 text-warn' : 'bg-black/60 text-white'}`}>
           {soldOut ? 'Sold out' : low ? `Only ${p.stock} left` : `${p.stock.toLocaleString()} in stock`}
         </span>
-        {p.rank ? (
+        {p.deal && !soldOut ? (
+          <span className="absolute right-2 top-2 rounded-full bg-gradient-to-r from-[#F97316] to-[#DB2777] px-2.5 py-1 text-xs font-bold text-white shadow-lg">🔥 -{p.deal.percent}%</span>
+        ) : p.rank ? (
           <span className="bg-store absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-accent font-display text-sm font-bold text-white shadow-lg">#{p.rank}</span>
         ) : p.tag && !soldOut ? (
           <span className="bg-store absolute right-2 top-2 rounded-full bg-accent px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">{p.tag}</span>
@@ -64,7 +69,11 @@ export default function ProductCard(p: ProductCardProps) {
           </div>
         )}
         <div className="mt-auto min-w-0 pt-2">
-          <span className="block font-display text-xl font-bold text-white" style={p.accent ? { color: p.accent } : undefined}>{naira(p.price)}</span>
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span className="font-display text-xl font-bold text-white" style={p.accent ? { color: p.accent } : undefined}>{naira(p.price)}</span>
+            {p.deal && <span className="text-sm text-muted line-through">{naira(p.deal.was)}</span>}
+          </span>
+          {p.deal && !soldOut && <Countdown to={p.deal.endsAt} prefix="⏱ Ends in" className="mt-0.5 block text-xs font-semibold text-[#FB923C]" />}
           {p.storeName && (
             <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted">
               {p.pro && <span className="badge shrink-0 bg-[#3D2E0A] px-1.5 py-0.5 text-warn">PRO</span>}

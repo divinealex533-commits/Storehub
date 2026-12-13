@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { dealOf, livePrice } from '@/lib/deal';
 import { stockOf } from '@/lib/stock';
 import { prisma } from '@/lib/db';
 import { publicListingWhere } from '@/lib/marketplace';
@@ -25,7 +26,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       description: l.description,
       category: l.category,
       store: l.store,
-      price: ngn(l.price),
+      price: ngn(livePrice(l)),
+      ...(dealOf(l) ? { regular_price: ngn(l.price), deal_ends_at: dealOf(l)!.endsAt.toISOString() } : {}),
       currency: 'NGN',
       stock: stockOf(l),
       previews: previews.map((p) => p.previewUrl),

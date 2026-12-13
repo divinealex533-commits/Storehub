@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { notifyCustomer, notifyStoreOwner } from './push';
 import { walletIdOf } from './wallet';
+import { livePrice } from './deal';
 import { naira } from './format';
 import { prisma } from './db';
 import { features, type StoreState } from './plans';
@@ -83,7 +84,8 @@ async function priceFor(store: StoreState & { id: string }, listingId: string, q
     percent = r.percent;
     couponId = r.coupon?.id ?? null;
   }
-  return { listing, percent, couponId, unit: discounted(listing.price, percent) };
+  // Flash deal first, then any coupon on top
+  return { listing, percent, couponId, unit: discounted(livePrice(listing), percent) };
 }
 
 /** Wallet stores (3-month & yearly): pay from balance and receive the logins straight away. */
@@ -286,7 +288,7 @@ export async function buyAsReseller(userId: string, listingId: string, quantity:
   const listing = await prisma.listing.findFirst({ where: { id: listingId, active: true, hiddenByAdmin: false }, include: { store: true } });
   if (!listing || !features(listing.store).live) throw new BuyError('That product is not available.');
   await releaseExpiredCheckouts(listing.storeId);
-  const unit = listing.price;
+  const unit = livePrice(listing);
   const total = unit * quantity;
   const commission = await commissionOn(unit);
   if (listing.supplier) {

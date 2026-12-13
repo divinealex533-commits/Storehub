@@ -1,9 +1,10 @@
 import Link from 'next/link';
+import DealControls from '@/components/DealControls';
 import { prisma } from '@/lib/db';
 import { requireSeller } from '@/lib/auth';
 import { naira } from '@/lib/format';
 import { features } from '@/lib/plans';
-import { bulkPrice, createListing, deleteListing, editListing, toggleListing } from '@/app/actions/seller';
+import { bulkPrice, createListing, deleteListing, editListing, toggleListing, startDeal, endDeal } from '@/app/actions/seller';
 import Help from '@/components/Help';
 import ActionForm from '@/components/ActionForm';
 import ListingFields from '@/components/ListingFields';
@@ -116,6 +117,7 @@ export default async function ListingsPage() {
                         label="Share to Status"
                       />
                     )}
+                    <DealControls id={l.id} percent={l.dealPercent} endsAt={l.dealEndsAt} start={startDeal} end={endDeal} />
                     <form action={toggleListing}>
                       <input type="hidden" name="id" value={l.id} />
                       <input type="hidden" name="active" value={String(!l.active)} />

@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { cardPrice } from '@/lib/cardPrice';
+import DealsStrip from '@/components/DealsStrip';
 import OurPlatforms from '@/components/OurPlatforms';
 import { getSettings } from '@/lib/settings';
 import { stockOf } from '@/lib/stock';
@@ -59,6 +61,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
           <input id="q" name="q" defaultValue={q} placeholder="Search products or stores…" className="input" />
         </form>
       </div>
+      {!q && !sp.cat && !sp.page && <DealsStrip bare limit={4} />}
       <div className="fade-x flex gap-2 overflow-x-auto pb-1">
         <Link href={qs({ cat: undefined, page: undefined })} className={pill(!sp.cat)}>All</Link>
         {categories.map((c) => (
@@ -76,7 +79,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
               id={l.id}
               title={l.title}
               platform={l.platform}
-              price={l.price}
+              {...cardPrice(l)}
               imageAt={l.imageAt}
               categoryId={l.categoryId}
               stock={stockOf(l)}

@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import { dealOf, livePrice } from '@/lib/deal';
+import Countdown from '@/components/Countdown';
+import { cardPrice } from '@/lib/cardPrice';
 import { stockOf } from '@/lib/stock';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
@@ -87,7 +90,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     url: `${SITE}/s/${store.slug}/p/${listing.id}`,
     offers: {
       '@type': 'Offer',
-      price: (listing.price / 100).toFixed(2),
+      price: (livePrice(listing) / 100).toFixed(2),
       priceCurrency: 'NGN',
       availability: stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       seller: { '@type': 'Organization', name: store.name },
@@ -172,8 +175,15 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <div className="text-sm font-medium uppercase tracking-wide text-muted">{listing.category ? `${listing.category.emoji} ${listing.category.name} · ` : ''}{listing.platform}</div>
             <h1 className="mt-1 font-display text-2xl font-bold text-white">{listing.title}</h1>
             <div className="mt-3 flex items-center justify-between gap-3">
-              <div className="text-store font-display text-3xl font-bold text-white">{naira(listing.price)}</div>
-              <ShareProduct listingId={listing.id} title={listing.title} price={naira(listing.price)} url={base ? `${SITE}/s/${store.slug}/p/${listing.id}` : `https://${store.customDomain}/p/${listing.id}`} />
+              <div>
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-store font-display text-3xl font-bold text-white">{naira(livePrice(listing))}</span>
+                  {dealOf(listing) && <span className="text-lg text-muted line-through">{naira(listing.price)}</span>}
+                  {dealOf(listing) && <span className="rounded-full bg-gradient-to-r from-[#F97316] to-[#DB2777] px-2.5 py-0.5 text-xs font-bold text-white">🔥 -{dealOf(listing)!.percent}%</span>}
+                </div>
+                {dealOf(listing) && <Countdown to={dealOf(listing)!.endsAt} prefix="⏱ Flash deal ends in" className="mt-1 block text-sm font-semibold text-[#FB923C]" />}
+              </div>
+              <ShareProduct listingId={listing.id} title={listing.title} price={naira(livePrice(listing))} url={base ? `${SITE}/s/${store.slug}/p/${listing.id}` : `https://${store.customDomain}/p/${listing.id}`} />
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <span className={`badge ${stock ? 'bg-[#0F3B2C] text-success' : 'bg-[#3A1520] text-danger'}`}>{stock ? `${stock} in stock` : 'Sold out'}</span>
@@ -213,7 +223,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <h2 className="mb-5 font-display text-2xl font-bold text-white">More from {store.name}</h2>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {related.map((l) => (
-              <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} price={l.price} imageAt={l.imageAt} categoryId={l.categoryId} stock={stockOf(l)} accent={f.theme ? store.accentColor : undefined} />
+              <ProductCard key={l.id} href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} {...cardPrice(l)} imageAt={l.imageAt} categoryId={l.categoryId} stock={stockOf(l)} accent={f.theme ? store.accentColor : undefined} />
             ))}
           </div>
         </section>

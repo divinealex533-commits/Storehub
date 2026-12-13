@@ -251,6 +251,9 @@ model Listing {
   store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
   categoryId  String?
   category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  /// Flash deal: % off until dealEndsAt (set by the seller, shown with a countdown)
+  dealPercent Int          @default(0)
+  dealEndsAt  DateTime?
   platform    String
   title       String
   description String       @default("")

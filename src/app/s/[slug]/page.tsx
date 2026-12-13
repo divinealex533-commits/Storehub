@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { cardPrice } from '@/lib/cardPrice';
 import { stockOf } from '@/lib/stock';
 import type { ReactNode } from 'react';
 import { BadgeCheck, CreditCard, MessageCircle, PackageCheck, ShieldCheck, Sparkles, Star, Zap } from 'lucide-react';
@@ -75,7 +76,7 @@ export default async function Storefront({ params, searchParams }: { params: Pro
       id={l.id}
       title={l.title}
       platform={l.platform}
-      price={l.price}
+      {...cardPrice(l)}
       imageAt={l.imageAt}
       categoryId={l.categoryId}
       stock={stockOf(l)}
