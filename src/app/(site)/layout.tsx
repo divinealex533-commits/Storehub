@@ -5,11 +5,16 @@ import type { ReactNode } from 'react';
 import FloatingContact from '@/components/FloatingContact';
 import Logo from '@/components/Logo';
 import { getSession } from '@/lib/auth';
+import { mainSiteBuyer } from '@/lib/buyerStore';
+import { customerLogout } from '@/app/actions/customer';
+import CustomerMenu from '@/components/CustomerMenu';
 import { getSettings, telegramLink, whatsappLink } from '@/lib/settings';
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
   scheduleSupplierSync();
   const [s, session] = await Promise.all([getSettings(), getSession()]);
+  // A buyer (account in the site's own store) stays logged in across the whole site
+  const buyer = session ? null : await mainSiteBuyer();
   const wa = whatsappLink(s.whatsapp);
   const tg = telegramLink(s.telegram);
   return (
@@ -25,6 +30,8 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
             <Link href="/#faq" className="hidden rounded-lg px-3 py-2 font-medium text-soft hover:text-white lg:block">FAQ</Link>
             {session ? (
               <Link href={session.role === 'ADMIN' ? '/admin' : session.role === 'RESELLER' ? '/reseller' : '/dashboard'} className="btn btn-primary btn-sm">Dashboard</Link>
+            ) : buyer ? (
+              <CustomerMenu name={buyer.customer.name} balance={`₦${(buyer.customer.balance / 100).toLocaleString()}`} base={buyer.base} storeId={buyer.shop.id} logout={customerLogout} />
             ) : (
               <>
                 <Link href="/login" className="rounded-lg px-2.5 py-2 font-medium text-soft hover:text-white">Log in</Link>

@@ -4,21 +4,10 @@ import { customerSignup } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import PasswordInput from '@/components/PasswordInput';
 import StoreFields from '@/components/StoreFields';
-import { prisma } from '@/lib/db';
-import { features } from '@/lib/plans';
+import { buyerStore } from '@/lib/buyerStore';
 
 export const metadata = { title: 'Sign up' };
 export const dynamic = 'force-dynamic';
-
-/** The site's own store (admin's): buyers who sign up here shop the whole marketplace from it. */
-async function buyerStore() {
-  const s = await prisma.store.findFirst({
-    where: { owner: { role: 'ADMIN' } },
-    orderBy: { createdAt: 'asc' },
-    select: { id: true, slug: true, plan: true, activeUntil: true, suspended: true, reportBlocked: true },
-  });
-  return s && features(s).live ? s : null;
-}
 
 const Terms = () => (
   <p className="text-xs text-muted">
