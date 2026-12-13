@@ -44,6 +44,12 @@ export async function getCustomer(storeId: string) {
     if (payload.sid !== storeId || typeof payload.cid !== 'string') return null;
     const c = await prisma.customer.findUnique({ where: { id: payload.cid } });
     if (!c || c.storeId !== storeId || c.banned || c.sessionVersion !== (payload.sv ?? 0)) return null;
+    if (c.walletOwnerId) {
+      // One wallet across stores: show (and check against) the main account's balance
+      const owner = await prisma.customer.findUnique({ where: { id: c.walletOwnerId }, select: { balance: true, banned: true } });
+      if (!owner || owner.banned) return null;
+      return { ...c, balance: owner.balance };
+    }
     return c;
   } catch {
     return null;

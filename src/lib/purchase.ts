@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { notifyCustomer, notifyStoreOwner } from './push';
+import { walletIdOf } from './wallet';
 import { naira } from './format';
 import { prisma } from './db';
 import { features, type StoreState } from './plans';
@@ -101,15 +102,19 @@ export async function buyWithWallet(opts: {
   const { listing, percent, couponId, unit } = await priceFor(store, opts.listingId, quantity, opts.coupon);
   const total = unit * quantity;
   const commission = await commissionOn(unit);
+  const buyer = await prisma.customer.findFirst({ where: { id: customerId, storeId: store.id }, select: { walletOwnerId: true } });
+  if (!buyer) throw new BuyError('Log in again to buy.');
+  // One wallet across stores: linked accounts spend from their main account
+  const walletId = buyer.walletOwnerId ?? customerId;
   if (listing.supplier) {
     // Supplier product: check the money first, then buy it from the supplier
-    const c = await prisma.customer.findFirst({ where: { id: customerId, storeId: store.id }, select: { balance: true } });
-    if (!c || c.balance < total) throw new BuyError('Your wallet balance is too low. Top up first.');
+    const w = await prisma.customer.findUnique({ where: { id: walletId }, select: { balance: true } });
+    if (!w || w.balance < total) throw new BuyError('Your wallet balance is too low. Top up first.');
     await ensureSupplierStock(listing.id, quantity);
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    const paid = await tx.customer.updateMany({ where: { id: customerId, storeId: store.id, balance: { gte: total } }, data: { balance: { decrement: total } } });
+    const paid = await tx.customer.updateMany({ where: { id: walletId, balance: { gte: total } }, data: { balance: { decrement: total } } });
     if (!paid.count) throw new BuyError('Your wallet balance is too low. Top up first.');
     const ids = await takeCredentials(tx, listing.id, quantity, 'SOLD', null);
     await tx.order.createMany({
@@ -199,7 +204,7 @@ export async function completeCheckout(checkoutId: string) {
       try {
         ids = await takeCredentials(tx, c.listingId, c.quantity, 'RESERVED', c.id);
       } catch {
-        await tx.customer.update({ where: { id: c.customerId }, data: { balance: { increment: c.amount } } });
+        await tx.customer.update({ where: { id: await walletIdOf(tx, c.customerId) }, data: { balance: { increment: c.amount } } });
         await tx.walletTx.create({ data: { storeId: c.storeId, customerId: c.customerId, type: 'REFUND', amount: c.amount, description: `${c.listing.title} sold out before payment finished: refunded to wallet` } });
         await tx.checkout.update({ where: { id: c.id }, data: { status: 'REFUNDED', paidAt: new Date() } });
         refundedTo = { customerId: c.customerId, title: c.listing.title, amount: c.amount };
@@ -236,7 +241,8 @@ export async function creditTopup(customerId: string, amount: number) {
 
 async function creditTopupTx(customerId: string, amount: number) {
   return prisma.$transaction(async (tx) => {
-    const c = await tx.customer.update({ where: { id: customerId }, data: { balance: { increment: amount } }, include: { store: true } });
+    const c = await tx.customer.findUniqueOrThrow({ where: { id: customerId }, include: { store: true } });
+    await tx.customer.update({ where: { id: c.walletOwnerId ?? c.id }, data: { balance: { increment: amount } } });
     await tx.walletTx.create({ data: { storeId: c.storeId, customerId, type: 'DEPOSIT', amount, description: 'Wallet top-up (online payment)' } });
     const store = c.store;
     if (features(store).referrals && c.referredById && !c.referralPaid && amount >= store.referralMinDeposit && store.referralPercent > 0) {
@@ -246,7 +252,7 @@ async function creditTopupTx(customerId: string, amount: number) {
       // the site never credits money that nobody paid in.
       const funded = bonus > 0 ? (await tx.store.updateMany({ where: { id: store.id, balance: { gte: bonus } }, data: { balance: { decrement: bonus } } })).count : 0;
       if (funded) {
-        await tx.customer.update({ where: { id: c.referredById }, data: { balance: { increment: bonus } } });
+        await tx.customer.update({ where: { id: await walletIdOf(tx, c.referredById) }, data: { balance: { increment: bonus } } });
         await tx.walletTx.create({ data: { storeId: store.id, customerId: c.referredById, type: 'REFERRAL', amount: bonus, description: `Referral bonus: ${c.name} topped up` } });
       }
     }

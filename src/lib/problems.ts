@@ -1,4 +1,5 @@
 import type { ProblemStatus } from '@prisma/client';
+import { walletIdOf } from './wallet';
 import { notifyAdmins, notifyCustomer, notifyStoreOwner } from './push';
 import { prisma } from './db';
 import { BuyError, releaseExpiredCheckouts, takeCredentials } from './purchase';
@@ -108,7 +109,7 @@ export async function refundProblem(problemId: string, by: 'seller' | 'admin', s
       await tx.user.update({ where: { id: p.customer.resellerId }, data: { balance: { increment: o.amount } } });
       await tx.resellerTx.create({ data: { userId: p.customer.resellerId, type: 'refund', amount: o.amount, description: `Refund: bad log, ${o.listing.title} (${p.store.name})` } });
     } else {
-      await tx.customer.update({ where: { id: p.customer.id }, data: { balance: { increment: o.amount } } });
+      await tx.customer.update({ where: { id: await walletIdOf(tx, p.customer.id) }, data: { balance: { increment: o.amount } } });
       await tx.walletTx.create({ data: { storeId: p.storeId, customerId: p.customer.id, type: 'REFUND', amount: o.amount, description: `Refund: bad log, ${o.listing.title}` } });
     }
     await tx.store.update({

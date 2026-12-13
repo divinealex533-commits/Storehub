@@ -13,6 +13,7 @@ import CopyButton from '@/components/CopyButton';
 import CredentialsBox from '@/components/CredentialsBox';
 import { orderRef } from '@/components/OrderView';
 import { credentialLine } from '@/lib/credentialLine';
+import { walletMembers } from '@/lib/wallet';
 import ListingThumb from '@/components/ListingThumb';
 import NumbersBanner from '@/components/NumbersBanner';
 import PushToggle from '@/components/PushToggle';
@@ -393,11 +394,13 @@ async function OrdersTab({ customerId, storeId, base, q }: { customerId: string;
 }
 
 async function WalletTab({ customerId, balance, storeId, base, canTopUp }: { customerId: string; balance: number; storeId: string; base: string; canTopUp: boolean }) {
+  // One wallet across stores: show every move on it, whichever store it happened in
+  const members = await walletMembers(customerId);
   const [txs, providers, inSum, outSum] = await Promise.all([
-    prisma.walletTx.findMany({ where: { customerId }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    prisma.walletTx.findMany({ where: { customerId: { in: members } }, orderBy: { createdAt: 'desc' }, take: 50, include: { store: { select: { name: true } } } }),
     availableProviders(),
-    prisma.walletTx.aggregate({ where: { customerId, amount: { gt: 0 } }, _sum: { amount: true } }),
-    prisma.walletTx.aggregate({ where: { customerId, amount: { lt: 0 } }, _sum: { amount: true } }),
+    prisma.walletTx.aggregate({ where: { customerId: { in: members }, amount: { gt: 0 } }, _sum: { amount: true } }),
+    prisma.walletTx.aggregate({ where: { customerId: { in: members }, amount: { lt: 0 } }, _sum: { amount: true } }),
   ]);
   const icon = { DEPOSIT: '⬇', PURCHASE: '🛍', REFUND: '↩', ADJUSTMENT: '✎', REFERRAL: '🎁' } as const;
   return (
@@ -440,7 +443,7 @@ async function WalletTab({ customerId, balance, storeId, base, canTopUp }: { cus
               <li key={t.id} className="relative">
                 <span aria-hidden="true" className={`absolute -left-[37px] flex h-6 w-6 items-center justify-center rounded-full border border-line text-[11px] ${t.amount < 0 ? 'bg-panel2 text-soft' : 'bg-[#0F3B2C] text-success'}`}>{icon[t.type]}</span>
                 <div className="flex items-start justify-between gap-3 text-sm">
-                  <div className="min-w-0"><div className="text-soft">{t.description}</div><div className="text-xs text-muted">{formatDate(t.createdAt)}</div></div>
+                  <div className="min-w-0"><div className="text-soft">{t.description}</div><div className="text-xs text-muted">{formatDate(t.createdAt)}{members.length > 1 && <> · {t.store.name}</>}</div></div>
                   <span className={`shrink-0 font-semibold ${t.amount < 0 ? 'text-danger' : 'text-success'}`}>{signedNaira(t.amount)}</span>
                 </div>
               </li>

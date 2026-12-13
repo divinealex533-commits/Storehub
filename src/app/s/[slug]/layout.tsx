@@ -13,6 +13,8 @@ import { loadStore } from '@/lib/storePage';
 import { DEFAULT_STORE_ACCENT, storeTier, themeStyleOf } from '@/lib/storeTier';
 import { customerLogout } from '@/app/actions/customer';
 import CustomerMenu from '@/components/CustomerMenu';
+import ContinueAs from '@/components/ContinueAs';
+import { mainSiteBuyer } from '@/lib/buyerStore';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const store = await storeFromParam((await params).slug);
@@ -28,6 +30,9 @@ export default async function StoreLayout({ children, params }: { children: Reac
     getSettings(),
     prisma.user.findUnique({ where: { id: store.ownerId }, select: { banned: true } }),
   ]);
+  // Logged in on the main site but not here: offer one-tap "Continue as …" (main-site addresses only)
+  const mainBuyer = !customer && base ? await mainSiteBuyer() : null;
+  const continueAs = mainBuyer && mainBuyer.shop.id !== store.id ? mainBuyer.customer : null;
   const wa = whatsappLink(store.whatsapp, `Hello ${store.name}`);
   const tg = telegramLink(store.telegram);
   const tier = f.live ? storeTier(store.plan) : 'basic';
@@ -119,6 +124,8 @@ export default async function StoreLayout({ children, params }: { children: Reac
                   )}
                   <CustomerMenu name={customer.name} balance={`₦${(customer.balance / 100).toLocaleString()}`} base={base} storeId={store.id} logout={customerLogout} />
                 </>
+              ) : continueAs ? (
+                <ContinueAs slug={store.slug} name={continueAs.name} />
               ) : (
                 <>
                   <Link href={`${base}/login`} className="rounded-lg px-3 py-2 font-medium text-soft hover:text-white">Log in</Link>

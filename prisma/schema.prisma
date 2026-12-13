@@ -332,6 +332,10 @@ model Customer {
   referredBy     Customer?     @relation("Referrals", fields: [referredById], references: [id])
   referrals      Customer[]    @relation("Referrals")
   referralPaid   Boolean       @default(false)
+  /// Buyer accounts in other stores made from one main-site account share that account's wallet
+  walletOwnerId  String?
+  walletOwner    Customer?     @relation("SharedWallet", fields: [walletOwnerId], references: [id], onDelete: SetNull)
+  linkedAccounts Customer[]    @relation("SharedWallet")
   banned         Boolean       @default(false)
   /// Why they were blocked (shown to them when they try to log in), when, and whether the admin did it (a seller can't undo that)
   blockReason    String?

@@ -412,8 +412,12 @@ export async function creditCustomer(_: FormState, fd: FormData): Promise<FormSt
       } else {
         await tx.store.update({ where: { id: s.store.id }, data: { balance: { increment: -amount } } });
       }
+      const target = await tx.customer.findFirst({ where: { id, storeId: s.store.id }, select: { id: true, walletOwnerId: true } });
+      if (!target) throw new BuyError('Customer not found.');
+      // A shared (marketplace-wide) wallet can receive credit here, but money can't be taken out of it by one store
+      if (target.walletOwnerId && amount < 0) throw new BuyError('This buyer uses one wallet across the marketplace: you can add credit but not remove it.');
       const r = await tx.customer.updateMany({
-        where: { id, storeId: s.store.id, ...(amount < 0 ? { balance: { gte: -amount } } : {}) },
+        where: { id: target.walletOwnerId ?? target.id, ...(amount < 0 ? { balance: { gte: -amount } } : {}) },
         data: { balance: { increment: amount } },
       });
       if (!r.count) throw new BuyError('The customer doesn’t have that much to remove.');

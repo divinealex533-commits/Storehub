@@ -5,6 +5,8 @@ import { loadStore } from '@/lib/storePage';
 import { customerSignup } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
 import PasswordInput from '@/components/PasswordInput';
+import ContinueAs from '@/components/ContinueAs';
+import { mainSiteBuyer } from '@/lib/buyerStore';
 import StoreFields from '@/components/StoreFields';
 
 export const metadata = { title: 'Sign up' };
@@ -15,11 +17,13 @@ export default async function CustomerSignup({ params, searchParams }: { params:
   if (!f.live) return null;
   if (await getCustomer(store.id)) redirect(`${base}/account`);
   const { next, ref } = await searchParams;
+  const main = await mainSiteBuyer();
   return (
     <div className="container-x flex justify-center py-12">
       <div className="card w-full max-w-md p-6 sm:p-8">
         <h1 className="font-display text-2xl font-bold text-white">Create your account</h1>
         <p className="mb-6 mt-1 text-sm text-muted">Shop at {store.name}.{ref && f.referrals ? ' You were invited by a friend.' : ''}</p>
+        {main && main.shop.id !== store.id && base && <div className="mb-5"><ContinueAs slug={store.slug} name={main.customer.name} next={next} variant="card" /></div>}
         <ActionForm action={customerSignup} submit="Sign up" pendingText="Creating…" buttonClass="btn btn-primary w-full">
           <StoreFields storeId={store.id} base={base} />
           {next && <input type="hidden" name="next" value={next} />}

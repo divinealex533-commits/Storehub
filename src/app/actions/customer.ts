@@ -200,7 +200,7 @@ export async function payCheckoutFromWallet(_: FormState, fd: FormData): Promise
   const c = await prisma.checkout.findFirst({ where: { reference: String(fd.get('reference') ?? ''), customerId: customer.id, storeId: s.store.id } });
   if (!c || c.status !== 'AWAITING_PAYMENT' || c.expiresAt < new Date()) return { error: 'This checkout has ended. Start a new order.' };
   const paid = await prisma.$transaction(async (tx) => {
-    const r = await tx.customer.updateMany({ where: { id: customer.id, balance: { gte: c.amount } }, data: { balance: { decrement: c.amount } } });
+    const r = await tx.customer.updateMany({ where: { id: customer.walletOwnerId ?? customer.id, balance: { gte: c.amount } }, data: { balance: { decrement: c.amount } } });
     if (!r.count) return false;
     await tx.walletTx.create({ data: { storeId: s.store.id, customerId: customer.id, type: 'PURCHASE', amount: -c.amount, description: `Order ${c.reference}` } });
     return true;
@@ -210,7 +210,7 @@ export async function payCheckoutFromWallet(_: FormState, fd: FormData): Promise
   if (r === 'done') {
     // Paid another way at the same moment: give the wallet money back
     await prisma.$transaction([
-      prisma.customer.update({ where: { id: customer.id }, data: { balance: { increment: c.amount } } }),
+      prisma.customer.update({ where: { id: customer.walletOwnerId ?? customer.id }, data: { balance: { increment: c.amount } } }),
       prisma.walletTx.create({ data: { storeId: s.store.id, customerId: customer.id, type: 'REFUND', amount: c.amount, description: `Order ${c.reference} was already paid` } }),
     ]);
   }
