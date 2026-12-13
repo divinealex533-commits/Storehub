@@ -63,23 +63,21 @@ export default function ProductCard(p: ProductCardProps) {
             <div className="h-full rounded-full bg-gradient-to-r from-[#F97316] to-warn" style={{ width: `${Math.max(8, (p.stock / LOW) * 100)}%` }} />
           </div>
         )}
-        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
-          <div>
-            <span className="font-display text-xl font-bold text-white" style={p.accent ? { color: p.accent } : undefined}>{naira(p.price)}</span>
-            {p.storeName && (
-              <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted">
-                {p.pro && <span className="badge bg-[#3D2E0A] px-1.5 py-0.5 text-warn">PRO</span>}
-                {p.storeName}
-              </span>
-            )}
-          </div>
-          <span
-            aria-hidden="true"
-            className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${soldOut ? 'bg-line text-muted' : 'bg-store bg-accent text-white group-hover:brightness-110'}`}
-          >
-            {soldOut ? 'View' : 'Buy'}
-          </span>
+        <div className="mt-auto min-w-0 pt-2">
+          <span className="block font-display text-xl font-bold text-white" style={p.accent ? { color: p.accent } : undefined}>{naira(p.price)}</span>
+          {p.storeName && (
+            <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted">
+              {p.pro && <span className="badge shrink-0 bg-[#3D2E0A] px-1.5 py-0.5 text-warn">PRO</span>}
+              <span className="truncate">{p.storeName}</span>
+            </span>
+          )}
         </div>
+        <span
+          aria-hidden="true"
+          className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-bold transition ${soldOut ? 'bg-line text-muted' : 'bg-store bg-accent text-white shadow-[0_8px_20px_-10px_rgba(124,58,237,0.9)] group-hover:brightness-110'}`}
+        >
+          {soldOut ? 'Sold out · View' : '⚡ Buy now'}
+        </span>
       </div>
     </Link>
   );
