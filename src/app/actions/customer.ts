@@ -56,6 +56,10 @@ export async function customerSignup(_: FormState, fd: FormData): Promise<FormSt
   const { name, email, password } = parsed.data;
   if (fd.get('confirmPassword') !== null && String(fd.get('confirmPassword')) !== password) return { error: 'The two passwords don’t match. Type them again.' };
   if (email.endsWith('.invalid')) return { error: 'Enter a valid email.' };
+  // Someone the admin blocked can't come back through another store with the same email
+  if (await prisma.customer.findFirst({ where: { email, banned: true, blockedByAdmin: true }, select: { id: true } })) {
+    return { error: 'This email has been blocked. Contact support if you think this is a mistake.' };
+  }
   if (await prisma.customer.findUnique({ where: { storeId_email: { storeId: s.store.id, email } }, select: { id: true } })) {
     return { error: 'You already have an account here. Log in instead.' };
   }
@@ -90,7 +94,7 @@ export async function customerLogin(_: FormState, fd: FormData): Promise<FormSta
     }
     return { error: 'Wrong email or password.' };
   }
-  if (c.banned) return { error: 'This account has been blocked by the store.' };
+  if (c.banned) return { error: c.blockedByAdmin ? `This account has been blocked by the site admin${c.blockReason ? `: ${c.blockReason}` : ''}. Contact support if you think this is a mistake.` : `This account has been blocked by the store${c.blockReason ? `: ${c.blockReason}` : ''}.` };
   if (c.failedLogins || c.lockedUntil) await prisma.customer.update({ where: { id: c.id }, data: { failedLogins: 0, lockedUntil: null } });
   await createCustomerSession(c, fd.get('remember') === 'on');
   await setWelcome({ kind: 'login', name: c.name, place: s.store.name });

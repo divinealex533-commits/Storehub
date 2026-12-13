@@ -430,8 +430,9 @@ export async function toggleBanCustomer(fd: FormData) {
   const { store } = await requireSeller();
   const banned = fd.get('banned') === 'true';
   await prisma.customer.updateMany({
-    where: { id: String(fd.get('id')), storeId: store.id },
-    data: { banned, ...(banned ? { sessionVersion: { increment: 1 } } : {}) },
+    // A block placed by the admin can only be lifted by the admin
+    where: { id: String(fd.get('id')), storeId: store.id, ...(banned ? {} : { blockedByAdmin: false }) },
+    data: banned ? { banned: true, blockedAt: new Date(), sessionVersion: { increment: 1 } } : { banned: false, blockReason: null, blockedAt: null },
   });
   done();
 }

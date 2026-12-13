@@ -333,6 +333,10 @@ model Customer {
   referrals      Customer[]    @relation("Referrals")
   referralPaid   Boolean       @default(false)
   banned         Boolean       @default(false)
+  /// Why they were blocked (shown to them when they try to log in), when, and whether the admin did it (a seller can't undo that)
+  blockReason    String?
+  blockedAt      DateTime?
+  blockedByAdmin Boolean       @default(false)
   sessionVersion Int           @default(0)
   failedLogins   Int           @default(0)
   lockedUntil    DateTime?

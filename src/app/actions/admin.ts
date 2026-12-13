@@ -344,3 +344,38 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   done();
   return { ok: 'Settings saved.' };
 }
+
+/* ───────── Customers: block / unblock ───────── */
+
+/** Blocks a buyer (optionally every account with the same email, in every store) and logs them out. */
+export async function adminBlockCustomer(_: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const id = String(fd.get('id') ?? '');
+  const reason = String(fd.get('reason') ?? '').trim().slice(0, 80);
+  const note = String(fd.get('note') ?? '').trim().slice(0, 300);
+  const why = [reason, note].filter(Boolean).join(' – ');
+  if (!why) return { error: 'Choose or write a reason.' };
+  const c = await prisma.customer.findUnique({ where: { id }, select: { id: true, email: true, name: true, storeId: true } });
+  if (!c) return { error: 'Customer not found.' };
+  const everywhere = fd.get('everywhere') === 'on';
+  const r = await prisma.customer.updateMany({
+    where: everywhere ? { email: c.email, resellerId: null } : { id: c.id },
+    data: { banned: true, blockReason: why, blockedAt: new Date(), blockedByAdmin: true, sessionVersion: { increment: 1 } },
+  });
+  await logActivity({ storeId: c.storeId, actor: 'admin', actorName: admin.name, action: 'customer.blocked', detail: `Blocked ${c.name} (${c.email})${everywhere ? ` in ${r.count} store${r.count === 1 ? '' : 's'}` : ''}: ${why}` });
+  revalidatePath('/admin/customers');
+  return { ok: `${c.name} is blocked${everywhere && r.count > 1 ? ` in ${r.count} stores` : ''}. Send them a WhatsApp message below if you have their number.` };
+}
+
+export async function adminUnblockCustomer(fd: FormData) {
+  const admin = await requireAdmin();
+  const c = await prisma.customer.findUnique({ where: { id: String(fd.get('id') ?? '') }, select: { id: true, email: true, name: true, storeId: true } });
+  if (!c) return;
+  const everywhere = fd.get('everywhere') === 'true';
+  await prisma.customer.updateMany({
+    where: everywhere ? { email: c.email, resellerId: null, blockedByAdmin: true } : { id: c.id },
+    data: { banned: false, blockReason: null, blockedAt: null, blockedByAdmin: false },
+  });
+  await logActivity({ storeId: c.storeId, actor: 'admin', actorName: admin.name, action: 'customer.unblocked', detail: `Unblocked ${c.name} (${c.email}).` });
+  revalidatePath('/admin/customers');
+}
