@@ -10,7 +10,7 @@ export const metadata = { title: { default: 'Admin', template: '%s · Admin' } }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const admin = await requireAdmin();
-  const [s, subs, domains, withdrawals, blocked, keyRequests, problems, ypg] = await Promise.all([
+  const [s, subs, domains, withdrawals, blocked, keyRequests, problems, ypg, siteErrors] = await Promise.all([
     getSettings(),
     prisma.subscription.count({ where: { status: 'PENDING' } }),
     prisma.domainRequest.count({ where: { status: { in: ['REQUESTED', 'PURCHASED'] } } }),
@@ -19,10 +19,12 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     prisma.apiKey.count({ where: { approved: false, rejectedAt: null, revokedAt: null } }),
     prisma.orderProblem.count({ where: { status: 'ESCALATED' } }),
     supplierState(),
+    prisma.activity.count({ where: { action: 'site.error', detail: { not: { contains: 'fixed itself' } }, createdAt: { gt: new Date(Date.now() - 86_400_000) } } }),
   ]);
   const ypgLow = ypg.lastBalance !== undefined && ypg.lastBalance < s.supplierLowBalance * 100 ? 1 : 0;
   const items: NavItem[] = [
     { href: '/admin', label: 'Overview', icon: '🏠', exact: true, group: 'Dashboard' },
+    { href: '/admin/health', label: 'Site checker', icon: '🩺', badge: siteErrors, group: 'Dashboard' },
     { href: '/admin/activity', label: 'Activity log', icon: '📜', group: 'Dashboard' },
     { href: '/admin/subscriptions', label: 'Subscriptions', icon: '💳', badge: subs, group: 'Money' },
     { href: '/admin/withdrawals', label: 'Withdrawals', icon: '💸', badge: withdrawals, group: 'Money' },

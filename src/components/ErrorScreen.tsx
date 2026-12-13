@@ -18,6 +18,15 @@ export default function ErrorScreen({ error, reset }: { error: Error & { digest?
   const [reloading, setReloading] = useState(false);
 
   useEffect(() => {
+    // Tell the admin's Site checker (no personal data: just the page and the error)
+    try {
+      void fetch('/api/site-error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: `${error?.name ?? 'Error'}: ${error?.message ?? ''}`, digest: error?.digest, path: window.location.pathname, auto: isUpdateError(error) }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
     if (!isUpdateError(error)) return;
     let last = 0;
     try {

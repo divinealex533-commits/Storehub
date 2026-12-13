@@ -379,3 +379,10 @@ export async function adminUnblockCustomer(fd: FormData) {
   await logActivity({ storeId: c.storeId, actor: 'admin', actorName: admin.name, action: 'customer.unblocked', detail: `Unblocked ${c.name} (${c.email}).` });
   revalidatePath('/admin/customers');
 }
+
+/** Empties the "Errors visitors hit" list on the Site checker. */
+export async function clearSiteErrors() {
+  await requireAdmin();
+  await prisma.activity.deleteMany({ where: { action: 'site.error' } });
+  revalidatePath('/admin/health');
+}
