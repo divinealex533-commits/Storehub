@@ -14,8 +14,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const buyerSlug = (await prisma.store.findFirst({ where: { owner: { role: 'ADMIN' } }, orderBy: { createdAt: 'asc' }, select: { slug: true } }))?.slug;
   return (
     <>
-      <h1 className="font-display text-2xl font-bold text-white">Seller log in</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">Log in to your seller or reseller dashboard.</p>
+      <h1 className="font-display text-2xl font-bold text-white">Log in</h1>
+      <p className="mb-6 mt-1 text-sm text-muted">Buyers, sellers and resellers: one login for everyone.</p>
       <ActionForm action={login} submit="Log in" pendingText="Logging in…" buttonClass="btn btn-primary w-full">
         {next && <input type="hidden" name="next" value={next} />}
         <div>

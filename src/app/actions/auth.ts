@@ -14,6 +14,8 @@ import { rateLimit } from '@/lib/ratelimit';
 import { uniqueSlug } from '@/lib/store';
 import { logActivity } from '@/lib/activity';
 import { setWelcome } from '@/lib/welcome';
+import { createCustomerSession } from '@/lib/customerAuth';
+import { buyerStore } from '@/lib/buyerStore';
 import type { FormState } from './types';
 
 async function ip() {
@@ -66,6 +68,8 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   if (!rateLimit(`login:${await ip()}`, 20, 15 * 60 * 1000)) return { error: 'Too many attempts. Wait a few minutes and try again.' };
 
   const user = await prisma.user.findUnique({ where: { email } });
+  // Not a seller/admin email? It may be a buyer who signed up on the main site: log them in there.
+  if (!user) return buyerLogin(email, password, fd.get('remember') === 'on');
   if (user?.lockedUntil && user.lockedUntil > new Date()) return { error: 'Too many wrong passwords. Try again in 15 minutes.' };
   const ok = user && user.passwordHash.startsWith('$2') ? await bcrypt.compare(password, user.passwordHash) : false;
   if (!user || !ok) {
@@ -91,6 +95,25 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   await createSession(user, fd.get('remember') === 'on');
   await setWelcome({ kind: 'login', name: user.name });
   redirect(safeNext(fd.get('next')) ?? homeOf(user.role));
+}
+
+/** Buyer account in the site's own store, logged in from the main login page. */
+async function buyerLogin(email: string, password: string, remember: boolean): Promise<FormState> {
+  const shop = await buyerStore();
+  const c = shop ? await prisma.customer.findUnique({ where: { storeId_email: { storeId: shop.id, email } } }) : null;
+  if (!shop || !c || c.resellerId) return { error: 'Wrong email or password.' };
+  if (c.lockedUntil && c.lockedUntil > new Date()) return { error: 'Too many wrong passwords. Try again in 15 minutes.' };
+  const ok = c.passwordHash.startsWith('$2') ? await bcrypt.compare(password, c.passwordHash) : false;
+  if (!ok) {
+    const failed = c.failedLogins + 1;
+    await prisma.customer.update({ where: { id: c.id }, data: failed >= 8 ? { failedLogins: 0, lockedUntil: new Date(Date.now() + 15 * 60 * 1000) } : { failedLogins: failed } });
+    return { error: 'Wrong email or password.' };
+  }
+  if (c.banned) return { error: `This account has been blocked${c.blockReason ? `: ${c.blockReason}` : ''}. Contact support if you think this is a mistake.` };
+  if (c.failedLogins || c.lockedUntil) await prisma.customer.update({ where: { id: c.id }, data: { failedLogins: 0, lockedUntil: null } });
+  await createCustomerSession(c, remember);
+  await setWelcome({ kind: 'login', name: c.name });
+  redirect(`/s/${shop.slug}/account`);
 }
 
 const homeOf = (role: string) => (role === 'ADMIN' ? '/admin' : role === 'RESELLER' ? '/reseller' : '/dashboard');
