@@ -99,6 +99,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
               <span className="flex items-center gap-1.5">
                 <span className="truncate font-display text-lg font-bold text-white">{store.name}</span>
                 {premium && <ShieldCheck className="text-store h-4 w-4 shrink-0" aria-label="Verified premium store" />}
+                {store.verified && <span className="shrink-0 rounded-full bg-[#0F3B2C] px-1.5 py-0.5 text-[10px] font-bold text-[#4ADE80]" title="ID checked by Resellers Marketplace">✔ Verified</span>}
               </span>
               {plus && <span className="block truncate text-[11px] text-muted">{premium ? 'Premium store · instant delivery' : 'Instant delivery · secure checkout'}</span>}
             </span>

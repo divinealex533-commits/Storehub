@@ -4,7 +4,7 @@ import { getSession } from '@/lib/auth';
 
 const notFound = () => new NextResponse('Not found', { status: 404 });
 
-/** Plan payment receipts (bank transfers): only the admin and the seller who paid can see them. */
+/** Plan payment receipts and verification ID photos: only the admin and the seller themselves can see them. */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ kind: string; id: string }> }) {
   const session = await getSession();
   if (!session) return notFound();
@@ -14,6 +14,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ kin
 
   let row: { storeId: string; proof: Uint8Array | null; proofType: string | null } | null = null;
   if (kind === 'subscription') row = await prisma.subscription.findUnique({ where: { id }, select: { storeId: true, proof: true, proofType: true } });
+  if (kind === 'verification') {
+    const v = await prisma.verification.findUnique({ where: { id }, select: { storeId: true, idPhoto: true, idPhotoType: true } });
+    row = v ? { storeId: v.storeId, proof: v.idPhoto, proofType: v.idPhotoType } : null;
+  }
 
   if (!row?.proof || !row.proofType) return notFound();
   if (!admin && row.storeId !== ownStore?.id) return notFound();

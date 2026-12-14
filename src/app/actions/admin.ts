@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, getSettings, type SiteSettings } from '@/lib/settings
 import { cleanDomain } from '@/lib/store';
 import { addDomainToVercel, vercelConfigured } from '@/lib/vercel';
 import { logActivity } from '@/lib/activity';
+import { notifyUser } from '@/lib/push';
 import { readImage } from '@/lib/image';
 import { settleReportFee } from '@/lib/reports';
 import { extendStore } from '@/lib/subscription';
@@ -404,5 +405,37 @@ export async function adminEndDeal(fd: FormData) {
   await requireAdmin();
   await prisma.listing.update({ where: { id: String(fd.get('id')) }, data: { dealPercent: 0, dealEndsAt: null } });
   revalidatePath('/admin/supplier');
+  revalidatePath('/', 'layout');
+}
+
+/* ───────── ✔ Verified sellers ───────── */
+
+export async function reviewVerification(fd: FormData) {
+  const admin = await requireAdmin();
+  const id = String(fd.get('id') ?? '');
+  const approve = fd.get('decision') === 'approve';
+  const adminNote = String(fd.get('adminNote') ?? '').trim().slice(0, 300);
+  const v = await prisma.verification.findUnique({ where: { id }, include: { store: { select: { id: true, name: true, ownerId: true } } } });
+  if (!v || v.status !== 'PENDING') return;
+  await prisma.$transaction([
+    // The ID photo is only needed for the check: delete it once decided
+    prisma.verification.update({ where: { id }, data: { status: approve ? 'APPROVED' : 'REJECTED', adminNote, reviewedAt: new Date(), idPhoto: null, idPhotoType: null } }),
+    ...(approve ? [prisma.store.update({ where: { id: v.storeId }, data: { verified: true, verifiedAt: new Date() } })] : []),
+  ]);
+  await logActivity({ storeId: v.storeId, actor: 'admin', actorName: admin.name, action: approve ? 'store.verified' : 'store.verification_rejected', detail: approve ? `${v.store.name} is now ✔ Verified.` : `Verification for ${v.store.name} was declined${adminNote ? `: ${adminNote}` : ''}.` });
+  notifyUser(v.store.ownerId, approve
+    ? { title: '✔ Your store is verified!', body: 'The Verified badge now shows on your store and products.', url: '/dashboard', tag: 'verification' }
+    : { title: 'Verification not approved', body: adminNote || 'Open your dashboard to see why and try again.', url: '/dashboard/verify', tag: 'verification' });
+  revalidatePath('/admin/verification');
+  revalidatePath('/', 'layout');
+}
+
+export async function setStoreVerified(fd: FormData) {
+  const admin = await requireAdmin();
+  const id = String(fd.get('storeId') ?? '');
+  const on = fd.get('verified') === 'true';
+  const st = await prisma.store.update({ where: { id }, data: { verified: on, verifiedAt: on ? new Date() : null }, select: { name: true } });
+  await logActivity({ storeId: id, actor: 'admin', actorName: admin.name, action: on ? 'store.verified' : 'store.unverified', detail: `${st.name} ${on ? 'is now ✔ Verified' : 'lost the Verified badge'}.` });
+  revalidatePath('/admin/verification');
   revalidatePath('/', 'layout');
 }

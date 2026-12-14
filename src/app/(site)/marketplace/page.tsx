@@ -84,7 +84,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
               categoryId={l.categoryId}
               stock={stockOf(l)}
               storeName={l.store.name}
-              pro={l.store.plan === 'PRO'}
+              pro={l.store.plan === 'PRO'} verified={l.store.verified}
             />
           ))}
         </div>

@@ -39,7 +39,7 @@ export default async function DealsStrip({ title = 'Deals ending soon', limit = 
             stock={stockOf(l)}
             sold={l._count.orders}
             storeName={l.store.name}
-            pro={l.store.plan === 'PRO'}
+            pro={l.store.plan === 'PRO'} verified={l.store.verified}
           />
         ))}
       </div>

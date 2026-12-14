@@ -33,6 +33,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     { href: '/dashboard/api', label: 'Reseller API', icon: '🧩', locked: !f.api },
     { href: '/dashboard/chat', label: 'Sellers chat', icon: '💬', locked: !f.live },
     { href: '/dashboard/domain', label: 'Domain', icon: '🌐' },
+    { href: '/dashboard/verify', label: store.verified ? 'Verified ✔' : 'Get verified', icon: '✔️' },
     { href: '/dashboard/store', label: 'Store settings', icon: '⚙️' },
   ];
   return (

@@ -142,6 +142,10 @@ model Store {
   commissionTotal Int         @default(0)
   /// Customer reports: at the limit in Admin → Settings the store is paused until this fee (kobo) is paid
   reportFeeDue   Int          @default(0)
+  /// ✔ Verified seller (ID checked by the admin)
+  verified       Boolean      @default(false)
+  verifiedAt     DateTime?
+  verifications  Verification[]
   reportBlocked  Boolean      @default(false)
   /// Reports before this date were settled by paying the fee
   reportsClearedAt DateTime?
@@ -719,4 +723,30 @@ model PushSubscription {
 
   @@index([userId])
   @@index([customerId])
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A seller's request for the ✔ Verified badge. The ID photo is deleted once the admin decides.
+model Verification {
+  id         String             @id @default(cuid())
+  storeId    String
+  store      Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  fullName   String
+  phone      String
+  idType     String
+  idPhoto    Bytes?
+  idPhotoType String?
+  note       String             @default("")
+  status     VerificationStatus @default(PENDING)
+  adminNote  String             @default("")
+  createdAt  DateTime           @default(now())
+  reviewedAt DateTime?
+
+  @@index([status, createdAt])
+  @@index([storeId, createdAt])
 }

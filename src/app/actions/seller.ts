@@ -546,3 +546,27 @@ export async function endDeal(fd: FormData) {
   await prisma.listing.updateMany({ where: { id: String(fd.get('id')), storeId: store.id }, data: { dealPercent: 0, dealEndsAt: null } });
   done();
 }
+
+/* ───────── ✔ Verified seller ───────── */
+
+const ID_TYPES = ['NIN slip or card', "Driver's licence", 'International passport', "Voter's card"];
+
+export async function requestVerification(_: FormState, fd: FormData): Promise<FormState> {
+  const { store } = await requireSeller();
+  if (store.verified) return { error: 'Your store is already verified.' };
+  if (await prisma.verification.findFirst({ where: { storeId: store.id, status: 'PENDING' }, select: { id: true } })) return { error: 'You already sent a request. The admin will check it soon.' };
+  const fullName = String(fd.get('fullName') ?? '').trim().slice(0, 80);
+  const phone = String(fd.get('phone') ?? '').replace(/[^\d+]/g, '').slice(0, 20);
+  const idType = String(fd.get('idType') ?? '');
+  const note = String(fd.get('note') ?? '').trim().slice(0, 300);
+  if (fullName.length < 4) return { error: 'Enter your full name as it is on your ID.' };
+  if (phone.length < 10) return { error: 'Enter your WhatsApp number.' };
+  if (!ID_TYPES.includes(idType)) return { error: 'Choose the type of ID.' };
+  const img = await readImage(fd.get('idPhoto'), 5 * 1024 * 1024);
+  if ('error' in img) return { error: img.error };
+  if (!img.image) return { error: 'Add a clear photo of your ID.' };
+  await prisma.verification.create({ data: { storeId: store.id, fullName, phone, idType, note, idPhoto: img.image.data, idPhotoType: img.image.type } });
+  notifyAdmins({ title: '✔ Verification request', body: `${store.name} sent their ID to get verified.`, url: '/admin/verification', tag: 'verification' });
+  done();
+  return { ok: 'Sent! The admin will check it and you’ll get the badge once approved.' };
+}

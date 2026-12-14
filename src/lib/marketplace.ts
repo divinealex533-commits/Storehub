@@ -11,7 +11,7 @@ export function publicListingWhere(extra: Prisma.ListingWhereInput = {}): Prisma
 }
 
 export const listingCardInclude = {
-  store: { select: { name: true, slug: true, plan: true, featured: true } },
+  store: { select: { name: true, slug: true, plan: true, featured: true, verified: true } },
   category: { select: { name: true, emoji: true } },
   _count: { select: { credentials: { where: { status: 'AVAILABLE' as const } } } },
 } satisfies Prisma.ListingInclude;

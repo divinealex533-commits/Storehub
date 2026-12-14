@@ -16,6 +16,8 @@ export type ProductCardProps = {
   stock: number;
   storeName?: string;
   pro?: boolean;
+  /** ✔ Verified seller */
+  verified?: boolean;
   accent?: string;
   rating?: { avg: number; count: number };
   /** e.g. "New" or "Hot" */
@@ -78,6 +80,7 @@ export default function ProductCard(p: ProductCardProps) {
             <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted">
               {p.pro && <span className="badge shrink-0 bg-[#3D2E0A] px-1.5 py-0.5 text-warn">PRO</span>}
               <span className="truncate">{p.storeName}</span>
+              {p.verified && <span className="shrink-0 font-bold text-[#22C55E]" title="Verified seller" aria-label="Verified seller">✔</span>}
             </span>
           )}
         </div>
