@@ -191,6 +191,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               {rating._count > 0 && <a href="#reviews"><Stars value={rating._avg.rating ?? 0} count={rating._count} /></a>}
             </div>
           </div>
+          <Link href={`${base}/chat?about=${listing.id}`} className="btn btn-ghost w-full">💬 Ask the seller a question</Link>
           {stock > 0 && (
             <ActionForm action={buy} submit="Buy now" pendingText="Opening payment…" buttonClass="btn btn-primary w-full">
               <StoreFields storeId={store.id} base={base} />

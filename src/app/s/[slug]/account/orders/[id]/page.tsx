@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { MessageCircle, Send } from 'lucide-react';
 import { prisma } from '@/lib/db';
@@ -59,6 +60,7 @@ export default async function OrderPage({ params }: { params: Promise<{ slug: st
             problem={o.problem ? { ...o.problem, replacement: o.problem.replacement ? { login: o.problem.replacement.login, ...secretOf(o.problem.replacement.secretEnc) } : null } : null}
           />
           <div className="grid gap-2">
+            <Link href={`${base}/chat?order=${ref}`} className="btn btn-primary w-full">💬 Chat with the seller here</Link>
             {wa && (
               <a href={wa} target="_blank" rel="noopener noreferrer" className="btn w-full bg-whatsapp text-white hover:opacity-90">
                 <MessageCircle className="h-5 w-5" aria-hidden="true" /> Message the seller on WhatsApp

@@ -145,6 +145,7 @@ model Store {
   /// ✔ Verified seller (ID checked by the admin)
   verified       Boolean      @default(false)
   verifiedAt     DateTime?
+  buyerChats     BuyerChat[]
   verifications  Verification[]
   reportBlocked  Boolean      @default(false)
   /// Reports before this date were settled by paying the fee
@@ -363,6 +364,7 @@ model Customer {
   reviews        Review[]
   createdAt      DateTime      @default(now())
 
+  buyerChats     BuyerChat[]
   pushSubscriptions PushSubscription[]
 
   @@unique([storeId, email])
@@ -749,4 +751,34 @@ model Verification {
 
   @@index([status, createdAt])
   @@index([storeId, createdAt])
+}
+
+/// A buyer's conversation with one store (buyer ↔ seller; the admin can read and reply)
+model BuyerChat {
+  id           String         @id @default(cuid())
+  storeId      String
+  store        Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerId   String
+  customer     Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// Unread counts for each side
+  sellerUnread Int            @default(0)
+  buyerUnread  Int            @default(0)
+  lastAt       DateTime       @default(now())
+  createdAt    DateTime       @default(now())
+  messages     BuyerMessage[]
+
+  @@unique([storeId, customerId])
+  @@index([storeId, lastAt])
+}
+
+model BuyerMessage {
+  id        String    @id @default(cuid())
+  chatId    String
+  chat      BuyerChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  /// "buyer", "seller" or "admin"
+  sender    String
+  body      String
+  createdAt DateTime  @default(now())
+
+  @@index([chatId, createdAt])
 }

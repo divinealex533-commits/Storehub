@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, KeyRound, LogOut, ShoppingBag, User, Wallet } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, MessageCircle, ShoppingBag, User, Wallet } from 'lucide-react';
 
 /** The logged-in buyer's menu in the store header: account pages + log out (works on phones too). */
 export default function CustomerMenu({
@@ -58,6 +58,7 @@ export default function CustomerMenu({
             <Link role="menuitem" href={`${base}/account`} className={item}><User className="h-4 w-4" aria-hidden="true" /> My account</Link>
             <Link role="menuitem" href={`${base}/account?tab=orders`} className={item}><KeyRound className="h-4 w-4" aria-hidden="true" /> My orders & logs</Link>
             <Link role="menuitem" href={`${base}/account?tab=wallet`} className={item}><Wallet className="h-4 w-4" aria-hidden="true" /> Top up wallet</Link>
+            <Link role="menuitem" href={`${base}/chat`} className={item}><MessageCircle className="h-4 w-4" aria-hidden="true" /> Messages</Link>
             <Link role="menuitem" href={base || '/'} className={item}><ShoppingBag className="h-4 w-4" aria-hidden="true" /> Shop products</Link>
           </div>
           <form action={logout} className="border-t border-line pt-1">
