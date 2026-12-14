@@ -21,6 +21,8 @@ import { cleanDomain } from '@/lib/store';
 import { themeStyleOf } from '@/lib/storeTier';
 import { logActivity } from '@/lib/activity';
 import { notifyAdmins, notifyStoreCustomers } from '@/lib/push';
+import { alertSaved } from '@/lib/wishlist';
+import { livePrice } from '@/lib/deal';
 import type { FormState } from './types';
 
 const kobo = (n: number) => Math.round(n * 100);
@@ -274,7 +276,7 @@ export async function editListing(_: FormState, fd: FormData): Promise<FormState
   const s = await liveSeller();
   if ('error' in s) return s;
   const id = String(fd.get('id') ?? '');
-  const own = await prisma.listing.findFirst({ where: { id, storeId: s.store.id }, select: { id: true } });
+  const own = await prisma.listing.findFirst({ where: { id, storeId: s.store.id }, select: { id: true, price: true, dealPercent: true, dealEndsAt: true } });
   if (!own) return { error: 'That product no longer exists.' };
   const parsed = listingSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]!.message };
@@ -298,6 +300,7 @@ export async function editListing(_: FormState, fd: FormData): Promise<FormState
     if (img.image) await tx.listingImage.upsert({ where: { listingId: id }, create: { listingId: id, ...img.image }, update: img.image });
     else if (remove) await tx.listingImage.deleteMany({ where: { listingId: id } });
   });
+  alertSaved([{ id, price: livePrice(own) }], 'price');
   done();
   return { ok: `Saved “${title}”.` };
 }
@@ -507,6 +510,7 @@ export async function bulkPrice(_: FormState, fd: FormData): Promise<FormState> 
   };
   if (listings.some((l) => next(l.price) < 100)) return { error: 'That would make a price lower than ₦1.' };
   await prisma.$transaction(listings.map((l) => prisma.listing.update({ where: { id: l.id }, data: { price: next(l.price) } })));
+  alertSaved(listings.filter((l) => next(l.price) < l.price), 'price');
   await logActivity({ storeId: s.store.id, actor: 'seller', actorName: s.store.name, action: 'product.bulkprice', detail: `${s.store.name} changed ${listings.length} prices at once.` });
   done();
   return { ok: `Updated ${listings.length} price${listings.length === 1 ? '' : 's'}.` };
@@ -535,8 +539,10 @@ export async function startDeal(_: FormState, fd: FormData): Promise<FormState> 
   const { store } = await requireSeller();
   const d = dealInput(fd);
   if ('error' in d) return { error: d.error };
+  const before = await prisma.listing.findFirst({ where: { id: String(fd.get('id')), storeId: store.id }, select: { id: true, price: true, dealPercent: true, dealEndsAt: true } });
   const r = await prisma.listing.updateMany({ where: { id: String(fd.get('id')), storeId: store.id }, data: { dealPercent: d.percent, dealEndsAt: d.endsAt } });
   if (!r.count) return { error: 'Product not found.' };
+  if (before) alertSaved([{ id: before.id, price: livePrice(before) }], 'deal');
   done();
   return { ok: `Deal live: ${d.percent}% off. It shows in “Deals ending soon”.` };
 }

@@ -15,6 +15,7 @@ import CredentialsBox from '@/components/CredentialsBox';
 import { orderRef } from '@/components/OrderView';
 import { credentialLine } from '@/lib/credentialLine';
 import { walletMembers } from '@/lib/wallet';
+import { removeSaved } from '@/app/actions/wishlist';
 import ListingThumb from '@/components/ListingThumb';
 import NumbersBanner from '@/components/NumbersBanner';
 import PushToggle from '@/components/PushToggle';
@@ -59,6 +60,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
     { key: 'orders', label: 'My orders' },
     ...(f.wallet || customer.balance > 0 ? [{ key: 'wallet', label: 'Wallet' }] : []),
     { key: 'history', label: 'Payments' },
+    { key: 'saved', label: '❤️ Saved' },
     ...(f.referrals && store.referralPercent > 0 ? [{ key: 'referrals', label: 'Refer & earn' }] : []),
     ...(f.api ? [{ key: 'api', label: 'API' }] : []),
     { key: 'help', label: 'Help' },
@@ -282,6 +284,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
       {tab === 'orders' && <OrdersTab customerId={customer.id} storeId={store.id} base={base} q={q} />}
       {tab === 'wallet' && (f.wallet || customer.balance > 0) && <WalletTab customerId={customer.id} balance={customer.balance} storeId={store.id} base={base} canTopUp={f.wallet} />}
       {tab === 'history' && <HistoryTab customerId={customer.id} base={base} />}
+      {tab === 'saved' && <SavedTab customerId={customer.id} storeId={store.id} base={base} />}
       {tab === 'referrals' && <ReferralsTab customer={customer} store={store} base={base} />}
 
       {tab === 'api' && f.api && (
@@ -454,6 +457,33 @@ async function WalletTab({ customerId, balance, storeId, base, canTopUp }: { cus
           <EmptyState icon="👛" title="No wallet activity yet" text="Top-ups, purchases, refunds and referral bonuses show up here." />
         )}
       </section>
+    </div>
+  );
+}
+
+async function SavedTab({ customerId, storeId, base }: { customerId: string; storeId: string; base: string }) {
+  const saved = await prisma.wishlist.findMany({
+    where: { customerId, listing: { active: true, hiddenByAdmin: false } },
+    orderBy: { createdAt: 'desc' },
+    take: 60,
+    include: { listing: { include: { _count: { select: { credentials: { where: { status: 'AVAILABLE' } } } } } } },
+  });
+  if (!saved.length) return <EmptyState icon="❤️" title="Nothing saved yet" text="Tap 🤍 Save on any product. We’ll alert you on your phone when its price drops or a flash deal starts." />;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">Turn on notifications in Overview to get price-drop alerts on your phone.</p>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+        {saved.map(({ listing: l }) => (
+          <div key={l.id} className="space-y-2">
+            <ProductCard href={`${base}/p/${l.id}`} id={l.id} title={l.title} platform={l.platform} {...cardPrice(l)} imageAt={l.imageAt} categoryId={l.categoryId} stock={stockOf(l)} />
+            <form action={removeSaved}>
+              <StoreFields storeId={storeId} base={base} />
+              <input type="hidden" name="listingId" value={l.id} />
+              <button className="w-full text-center text-xs text-muted hover:text-danger">Remove</button>
+            </form>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -32,7 +32,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
       where,
       include: listingCardInclude,
       // Featured and yearly (Pro) stores show first
-      orderBy: [{ store: { featured: 'desc' } }, { store: { plan: 'desc' } }, { createdAt: 'desc' }],
+      orderBy: [{ store: { featured: 'desc' } }, { store: { level: 'desc' } }, { store: { plan: 'desc' } }, { createdAt: 'desc' }],
       skip: (page - 1) * PAGE,
       take: PAGE,
     }),
@@ -84,7 +84,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
               categoryId={l.categoryId}
               stock={stockOf(l)}
               storeName={l.store.name}
-              pro={l.store.plan === 'PRO'} verified={l.store.verified}
+              pro={l.store.plan === 'PRO'} verified={l.store.verified} level={l.store.level}
             />
           ))}
         </div>

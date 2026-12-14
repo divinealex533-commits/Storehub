@@ -145,6 +145,8 @@ model Store {
   reportFeeDue   Int          @default(0)
   /// ✔ Verified seller (ID checked by the admin)
   verified       Boolean      @default(false)
+  /// 🏅 Seller level from real sales + ratings: 0 none, 1 Bronze, 2 Silver, 3 Gold (refreshed hourly)
+  level          Int          @default(0)
   verifiedAt     DateTime?
   buyerChats     BuyerChat[]
   verifications  Verification[]
@@ -273,6 +275,7 @@ model Listing {
   orders      Order[]
   checkouts   Checkout[]
   reviews     Review[]
+  wishlist    Wishlist[]
   /// Products imported from a supplier's API (e.g. "ypg" = YoungPG). Bought from the supplier when a customer pays.
   supplier      String?
   supplierRef   String?
@@ -363,6 +366,7 @@ model Customer {
   problems       OrderProblem[]
   apiKeys        StoreApiKey[]
   reviews        Review[]
+  wishlist       Wishlist[]
   createdAt      DateTime      @default(now())
 
   buyerChats     BuyerChat[]
@@ -809,4 +813,17 @@ model Announcement {
   createdAt DateTime  @default(now())
 
   @@index([startsAt])
+}
+
+/// ❤️ Products a buyer saved; they get a phone alert when the price drops or a flash deal starts
+model Wishlist {
+  id         String   @id @default(cuid())
+  customerId String
+  listingId  String
+  createdAt  DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  listing    Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, listingId])
+  @@index([listingId])
 }

@@ -1,5 +1,7 @@
 'use server';
 
+import { alertSaved } from '@/lib/wishlist';
+import { livePrice } from '@/lib/deal';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import type { Plan } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -399,8 +401,10 @@ export async function adminStartDeal(_: FormState, fd: FormData): Promise<FormSt
   const percent = Math.round(Number(fd.get('percent')));
   const hours = Math.round(Number(fd.get('hours')));
   if (!(percent >= 5 && percent <= 90) || !(hours >= 1 && hours <= 72)) return { error: 'Choose a discount and how long.' };
+  const before = await prisma.listing.findUnique({ where: { id: String(fd.get('id')) }, select: { id: true, price: true, dealPercent: true, dealEndsAt: true, supplier: true, supplierCost: true } });
   await prisma.listing.update({ where: { id: String(fd.get('id')) }, data: { dealPercent: percent, dealEndsAt: new Date(Date.now() + hours * 3_600_000) } });
   revalidatePath('/admin/supplier');
+  if (before) alertSaved([{ id: before.id, price: livePrice(before) }], 'deal');
   revalidatePath('/', 'layout');
   return { ok: `Deal live: ${percent}% off (YoungPG items never go below what YoungPG charges you).` };
 }

@@ -15,6 +15,8 @@ import { features } from '@/lib/plans';
 import { cashbackOn, commissionOn } from '@/lib/purchase';
 import type { Metadata } from 'next';
 import { buy, submitReview } from '@/app/actions/customer';
+import { addToCart } from '@/app/actions/cart';
+import { toggleWishlist } from '@/app/actions/wishlist';
 import ActionForm from '@/components/ActionForm';
 import ListingThumb from '@/components/ListingThumb';
 import PayMethods from '@/components/PayMethods';
@@ -64,6 +66,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     customer ? prisma.review.findUnique({ where: { customerId_listingId: { customerId: customer.id, listingId: listing.id } } }) : Promise.resolve(null),
   ]);
   const stock = stockOf(listing);
+  const saved = customer ? !!(await prisma.wishlist.findUnique({ where: { customerId_listingId: { customerId: customer.id, listingId: listing.id } }, select: { id: true } })) : false;
   const cashback = await cashbackOn(livePrice(listing), await commissionOn(livePrice(listing)));
   // 3 Months & Yearly stores: "More from this store" (same category first)
   const related = f.fullStorefront
@@ -218,6 +221,21 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               </p>
             </ActionForm>
           )}
+          <div className="flex gap-2">
+            {stock > 0 && f.wallet && (
+              <form action={addToCart} className="flex-1">
+                <StoreFields storeId={store.id} base={base} />
+                <input type="hidden" name="listingId" value={listing.id} />
+                <button className="btn btn-ghost w-full">🛒 Add to cart</button>
+              </form>
+            )}
+            <form action={toggleWishlist} className="flex-1">
+              <StoreFields storeId={store.id} base={base} />
+              <input type="hidden" name="listingId" value={listing.id} />
+              <button className={`btn w-full ${saved ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={saved}>{saved ? '❤️ Saved' : '🤍 Save'}</button>
+            </form>
+          </div>
+          <p className="-mt-2 text-center text-xs text-muted">{saved ? 'We’ll alert you when the price drops or a flash deal starts.' : 'Save it to get an alert when the price drops.'}</p>
           {customer && f.wallet && <Link href={`${base}/account?tab=wallet`} className="btn btn-ghost w-full">Top up wallet</Link>}
           <Link href={`${base}/account?tab=help`} className="block text-center text-xs text-muted hover:text-danger">Problem with this store? Report it</Link>
         </aside>

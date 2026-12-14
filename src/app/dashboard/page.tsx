@@ -17,6 +17,7 @@ import ListingThumb from '@/components/ListingThumb';
 import Avatar from '@/components/ui/Avatar';
 import EmptyState from '@/components/ui/EmptyState';
 import Kpi, { pctChange } from '@/components/ui/Kpi';
+import { levelInfo, nextLevel, storeLevelStats } from '@/lib/sellerLevel';
 
 export const dynamic = 'force-dynamic';
 
@@ -262,6 +263,7 @@ export default async function SellerOverview({ searchParams }: { searchParams: P
           </div>
           {orders30.length ? <BarChart data={salesSeries} format={naira} label="Sales per day" height={180} /> : <EmptyState icon="📈" title="No sales yet" text="Your daily sales chart appears here after your first order." />}
         </section>
+        <LevelCard storeId={store.id} level={store.level} />
         <section className="card p-6">
           <h2 className="mb-4 text-lg font-semibold text-white">Quick actions</h2>
           <div className="grid grid-cols-3 gap-2">
@@ -426,5 +428,38 @@ export default async function SellerOverview({ searchParams }: { searchParams: P
 
       {store.activeUntil && <p className="text-center text-xs text-muted">Plan {f.live ? 'renews / ends' : 'ended'} {formatDate(store.activeUntil)} · <Link href="/dashboard/subscribe" className="text-accent-text">Manage plan</Link></p>}
     </>
+  );
+}
+
+/** 🏅 Seller level and what's needed for the next one. */
+async function LevelCard({ storeId, level }: { storeId: string; level: number }) {
+  const st = await storeLevelStats(storeId);
+  const now = levelInfo(level);
+  const next = nextLevel(level, st.sold);
+  const pct = next ? Math.min(100, Math.round((st.sold / next.sold) * 100)) : 100;
+  return (
+    <section className="card space-y-3 p-6">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Seller level</h2>
+          <p className="text-sm text-muted">Higher levels get a badge and show first on the marketplace.</p>
+        </div>
+        <span className={`rounded-full px-3 py-1 text-sm font-bold ${now ? now.cls : 'bg-line text-soft'}`}>{now ? `${now.emoji} ${now.name}` : 'New seller'}</span>
+      </div>
+      <div className="text-sm text-soft">
+        {st.sold.toLocaleString()} sales · {st.ratings ? `${(st.avg ?? 0).toFixed(1)}★ from ${st.ratings} rating${st.ratings === 1 ? '' : 's'}` : 'no ratings yet'}
+      </div>
+      {next ? (
+        <>
+          <div className="h-2 overflow-hidden rounded-full bg-line" aria-hidden="true"><div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} /></div>
+          <p className="text-sm text-muted">
+            {next.need > 0 ? `${next.need.toLocaleString()} more sales` : 'Sales target reached'} for {next.emoji} {next.name}
+            {st.ratings >= 3 ? `, with ratings of ${next.rating}★ or more` : ''}. Levels update every hour.
+          </p>
+        </>
+      ) : (
+        <p className="text-sm text-muted">Top level reached. Keep your ratings at {now?.rating}★ or more to stay here.</p>
+      )}
+    </section>
   );
 }

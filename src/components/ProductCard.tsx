@@ -3,6 +3,7 @@ import { naira } from '@/lib/format';
 import ListingThumb from './ListingThumb';
 import Stars from './Stars';
 import Countdown from './Countdown';
+import { levelInfo } from '@/lib/levels';
 
 export type ProductCardProps = {
   href: string;
@@ -18,6 +19,8 @@ export type ProductCardProps = {
   pro?: boolean;
   /** ✔ Verified seller */
   verified?: boolean;
+  /** 🏅 Seller level 1-3 */
+  level?: number;
   accent?: string;
   rating?: { avg: number; count: number };
   /** e.g. "New" or "Hot" */
@@ -81,6 +84,7 @@ export default function ProductCard(p: ProductCardProps) {
               {p.pro && <span className="badge shrink-0 bg-[#3D2E0A] px-1.5 py-0.5 text-warn">PRO</span>}
               <span className="truncate">{p.storeName}</span>
               {p.verified && <span className="shrink-0 font-bold text-[#22C55E]" title="Verified seller" aria-label="Verified seller">✔</span>}
+              {levelInfo(p.level) && <span className="shrink-0" title={`${levelInfo(p.level)!.name} seller`} aria-label={`${levelInfo(p.level)!.name} seller`}>{levelInfo(p.level)!.emoji}</span>}
             </span>
           )}
         </div>

@@ -16,6 +16,9 @@ import CustomerMenu from '@/components/CustomerMenu';
 import AnnouncementBar from '@/components/AnnouncementBar';
 import { liveAnnouncements } from '@/lib/announcements';
 import ContinueAs from '@/components/ContinueAs';
+import SalesTicker from '@/components/SalesTicker';
+import { cartCount } from '@/lib/cart';
+import { levelInfo } from '@/lib/levels';
 import { mainSiteBuyer } from '@/lib/buyerStore';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -43,6 +46,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
   const accent = premium ? store.accentColor : DEFAULT_STORE_ACCENT;
   const closed = !f.live || owner?.banned;
   const home = base || '/';
+  const inCart = f.wallet ? await cartCount(store.id) : 0;
 
   // A buyer who started paying but didn't finish: remind them across the store.
   let reminder: Reminder | null = null;
@@ -102,6 +106,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
                 <span className="truncate font-display text-lg font-bold text-white">{store.name}</span>
                 {premium && <ShieldCheck className="text-store h-4 w-4 shrink-0" aria-label="Verified premium store" />}
                 {store.verified && <span className="shrink-0 rounded-full bg-[#0F3B2C] px-1.5 py-0.5 text-[10px] font-bold text-[#4ADE80]" title="ID checked by Resellers Marketplace">✔ Verified</span>}
+                {levelInfo(store.level) && <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${levelInfo(store.level)!.cls}`} title={`${levelInfo(store.level)!.name} seller: earned from real sales and ratings`}>{levelInfo(store.level)!.emoji} {levelInfo(store.level)!.name}</span>}
               </span>
               {plus && <span className="block truncate text-[11px] text-muted">{premium ? 'Premium store · instant delivery' : 'Instant delivery · secure checkout'}</span>}
             </span>
@@ -118,6 +123,12 @@ export default async function StoreLayout({ children, params }: { children: Reac
 
           {!closed && (
             <nav className="flex shrink-0 items-center gap-2 text-sm">
+              {f.wallet && (
+                <Link href={`${base}/cart`} aria-label={`Cart, ${inCart} item${inCart === 1 ? '' : 's'}`} className="relative flex h-9 w-9 items-center justify-center rounded-full border border-line2 text-base">
+                  <span aria-hidden="true">🛒</span>
+                  {inCart > 0 && <span className="bg-store absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">{inCart}</span>}
+                </Link>
+              )}
               {customer ? (
                 <>
                   {plus && f.wallet && (
@@ -173,6 +184,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
           </div>
         </div>
       </footer>
+      {!closed && <SalesTicker store={store.id} base={base} />}
 
       {/* 3 Months & Yearly: app-style menu at the bottom on phones */}
       {plus && !closed && (

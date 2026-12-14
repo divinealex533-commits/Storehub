@@ -3,6 +3,7 @@ import { scheduleSupplierSync } from '@/lib/supplierAuto';
 import { MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import FloatingContact from '@/components/FloatingContact';
+import SalesTicker from '@/components/SalesTicker';
 import Logo from '@/components/Logo';
 import { getSession } from '@/lib/auth';
 import { mainSiteBuyer } from '@/lib/buyerStore';
@@ -69,6 +70,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           </div>
         </div>
       </footer>
+      <SalesTicker />
       {wa && <FloatingContact link={whatsappLink(s.whatsapp, `Hello ${s.name}, I need help.`)!} />}
     </div>
   );
