@@ -68,6 +68,7 @@ enum WalletTxType {
   REFUND
   ADJUSTMENT
   REFERRAL
+  CASHBACK
 }
 
 /// A seller or the admin (platform accounts). Store customers are in Customer.
@@ -386,6 +387,8 @@ model Order {
   /// The site's commission on this item, and what the seller earns (kobo)
   commission   Int        @default(0)
   sellerAmount Int        @default(0)
+  /// Cashback the buyer got on this item (paid from the site's commission), kobo
+  cashback     Int        @default(0)
   checkoutId   String?
   checkout     Checkout?  @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
   /// "web" or "api" (Pro reseller API)

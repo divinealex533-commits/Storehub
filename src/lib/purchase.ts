@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { notifyCustomer, notifyStoreOwner } from './push';
+import { later, notifyCustomer, notifyStoreOwner } from './push';
 import { walletIdOf } from './wallet';
 import { livePrice } from './deal';
 import { naira } from './format';
@@ -18,6 +18,31 @@ export { BuyError };
 export async function commissionOn(unitPrice: number) {
   const { commissionPercent } = await getSettings();
   return Math.round((unitPrice * Math.max(0, Math.min(100, commissionPercent))) / 100);
+}
+
+/** Cashback per item (kobo): a share of the price back to the buyer's wallet, paid from (and never more than) the site's commission. */
+export async function cashbackOn(unitPrice: number, commission: number) {
+  const { cashbackPercent } = await getSettings();
+  const pct = Math.max(0, Math.min(10, cashbackPercent || 0));
+  return Math.max(0, Math.min(commission, Math.floor((unitPrice * pct) / 100)));
+}
+
+/** 📦 Tells the seller when a sale takes a product down to their low-stock level (or sells it out). */
+function lowStockAlert(storeId: string, listingId: string, sold: number) {
+  later(async () => {
+    const l = await prisma.listing.findUnique({ where: { id: listingId }, select: { title: true, supplier: true, store: { select: { lowStockAt: true } } } });
+    if (!l || l.supplier) return;
+    const left = await prisma.credential.count({ where: { listingId, status: 'AVAILABLE' } });
+    const level = l.store.lowStockAt;
+    // Only when this sale crossed the line, so the seller gets one alert, not one per sale
+    if (left > level || left + sold <= level) return;
+    notifyStoreOwner(storeId, {
+      title: left === 0 ? '🚫 Sold out' : `📦 Only ${left} left`,
+      body: left === 0 ? `${l.title} just sold out. Add logs so buyers can keep buying.` : `${l.title} is running low. Add logs before it sells out.`,
+      url: '/dashboard/logs',
+      tag: `stock-${listingId}`,
+    });
+  });
 }
 
 /** Adds a sale to the seller's balance: price minus the site's commission. */
@@ -104,6 +129,7 @@ export async function buyWithWallet(opts: {
   const { listing, percent, couponId, unit } = await priceFor(store, opts.listingId, quantity, opts.coupon);
   const total = unit * quantity;
   const commission = await commissionOn(unit);
+  const cashback = await cashbackOn(unit, commission);
   const buyer = await prisma.customer.findFirst({ where: { id: customerId, storeId: store.id }, select: { walletOwnerId: true } });
   if (!buyer) throw new BuyError('Log in again to buy.');
   // One wallet across stores: linked accounts spend from their main account
@@ -120,16 +146,21 @@ export async function buyWithWallet(opts: {
     if (!paid.count) throw new BuyError('Your wallet balance is too low. Top up first.');
     const ids = await takeCredentials(tx, listing.id, quantity, 'SOLD', null);
     await tx.order.createMany({
-      data: ids.map((credentialId) => ({ storeId: store.id, customerId, listingId: listing.id, credentialId, amount: unit, commission, sellerAmount: unit - commission, source: opts.source ?? 'web' })),
+      data: ids.map((credentialId) => ({ storeId: store.id, customerId, listingId: listing.id, credentialId, amount: unit, commission, sellerAmount: unit - commission, cashback, source: opts.source ?? 'web' })),
     });
+    if (cashback > 0) {
+      await tx.customer.update({ where: { id: walletId }, data: { balance: { increment: cashback * ids.length } } });
+      await tx.walletTx.create({ data: { storeId: store.id, customerId, type: 'CASHBACK', amount: cashback * ids.length, description: `Cashback on ${listing.title}` } });
+    }
     await creditSeller(tx, store.id, total, commission * quantity);
     await tx.walletTx.create({
       data: { storeId: store.id, customerId, type: 'PURCHASE', amount: -total, description: `${quantity} × ${listing.title}${percent ? ` (${percent}% off)` : ''}` },
     });
     if (couponId) await tx.coupon.update({ where: { id: couponId }, data: { uses: { increment: 1 } } });
-    return { credentialIds: ids, total, title: listing.title };
+    return { credentialIds: ids, total, title: listing.title, cashback: cashback * ids.length };
   });
   notifySale(store.id, listing.title, quantity, total - commission * quantity);
+  lowStockAlert(store.id, listing.id, quantity);
   return result;
 }
 
@@ -191,11 +222,12 @@ export async function completeCheckout(checkoutId: string) {
   });
   if (!pre) return 'missing' as const;
   const commission = await commissionOn(pre.unitPrice);
+  const cashback = await cashbackOn(pre.unitPrice, commission);
   if (pre.listing.supplier && pre.status !== 'COMPLETED' && pre.status !== 'REFUNDED' && pre._count.credentials < pre.quantity) {
     // Paid: now buy the supplier product. If the supplier can't sell, the step below refunds the wallet.
     await ensureSupplierStock(pre.listingId, pre.quantity - pre._count.credentials).catch(() => undefined);
   }
-  let sale: { storeId: string; customerId: string; title: string; quantity: number; earned: number } | null = null;
+  let sale: { storeId: string; customerId: string; listingId: string; title: string; quantity: number; earned: number } | null = null;
   let refundedTo: { customerId: string; title: string; amount: number } | null = null;
   const outcome = await prisma.$transaction(async (tx) => {
     const c = await tx.checkout.findUnique({ where: { id: checkoutId }, include: { credentials: { select: { id: true, status: true } }, listing: { select: { title: true } } } });
@@ -215,18 +247,23 @@ export async function completeCheckout(checkoutId: string) {
     }
     await tx.credential.updateMany({ where: { id: { in: ids } }, data: { status: 'SOLD' } });
     await tx.order.createMany({
-      data: ids.map((credentialId) => ({ storeId: c.storeId, customerId: c.customerId, listingId: c.listingId, credentialId, amount: c.unitPrice, commission, sellerAmount: c.unitPrice - commission, checkoutId: c.id })),
+      data: ids.map((credentialId) => ({ storeId: c.storeId, customerId: c.customerId, listingId: c.listingId, credentialId, amount: c.unitPrice, commission, sellerAmount: c.unitPrice - commission, cashback, checkoutId: c.id })),
     });
+    if (cashback > 0) {
+      await tx.customer.update({ where: { id: await walletIdOf(tx, c.customerId) }, data: { balance: { increment: cashback * ids.length } } });
+      await tx.walletTx.create({ data: { storeId: c.storeId, customerId: c.customerId, type: 'CASHBACK', amount: cashback * ids.length, description: `Cashback on ${c.listing.title}` } });
+    }
     await creditSeller(tx, c.storeId, c.amount, commission * ids.length);
     if (c.couponId) await tx.coupon.updateMany({ where: { id: c.couponId }, data: { uses: { increment: 1 } } });
     await tx.checkout.update({ where: { id: c.id }, data: { status: 'COMPLETED', paidAt: new Date() } });
-    sale = { storeId: c.storeId, customerId: c.customerId, title: c.listing.title, quantity: ids.length, earned: (c.unitPrice - commission) * ids.length };
+    sale = { storeId: c.storeId, customerId: c.customerId, listingId: c.listingId, title: c.listing.title, quantity: ids.length, earned: (c.unitPrice - commission) * ids.length };
     return 'completed' as const;
   });
   if (sale) {
-    const x = sale as { storeId: string; customerId: string; title: string; quantity: number; earned: number };
+    const x = sale as { storeId: string; customerId: string; listingId: string; title: string; quantity: number; earned: number };
     notifySale(x.storeId, x.title, x.quantity, x.earned);
-    notifyCustomer(x.customerId, { title: '✅ Your order is ready', body: `${x.quantity > 1 ? `${x.quantity} × ` : ''}${x.title}: tap to see your login.`, url: '/account?tab=orders', tag: 'order' });
+    lowStockAlert(x.storeId, x.listingId, x.quantity);
+    notifyCustomer(x.customerId, { title: '✅ Your order is ready', body: `${x.quantity > 1 ? `${x.quantity} × ` : ''}${x.title}: tap to see your login.${cashback > 0 ? ` +${naira(cashback * x.quantity)} cashback in your wallet.` : ''}`, url: '/account?tab=orders', tag: 'order' });
   }
   if (refundedTo) {
     const r = refundedTo as { customerId: string; title: string; amount: number };
@@ -311,5 +348,6 @@ export async function buyAsReseller(userId: string, listingId: string, quantity:
     return { credentialIds: ids, total, unit, title: listing.title, storeName: listing.store.name, customerId: customer.id };
   });
   notifySale(listing.storeId, listing.title, quantity, total - commission * quantity);
+  lowStockAlert(listing.storeId, listing.id, quantity);
   return result;
 }

@@ -20,6 +20,8 @@ export type SiteSettings = {
   prices: Record<Plan, number>;
   /** The site's cut of every item sold in a seller's store (percent) */
   commissionPercent: number;
+  /** Cashback buyers get back into their wallet on every purchase (percent, paid from your commission; 0 = off) */
+  cashbackPercent: number;
   /** Customer reports before a store is paused until it pays the report fee (0 = never) */
   reportLimit: number;
   /** The report fee in naira */
@@ -51,6 +53,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   announcement: '',
   prices: { STARTER: PLANS.STARTER.defaultPrice, STANDARD: PLANS.STANDARD.defaultPrice, PRO: PLANS.PRO.defaultPrice },
   commissionPercent: 10,
+  cashbackPercent: 1,
   reportLimit: 10,
   reportFee: 5_000,
   flutterwave: true,

@@ -12,6 +12,7 @@ import { availableProviders } from '@/lib/payments';
 import { loadStore } from '@/lib/storePage';
 import { storeFromParam } from '@/lib/store';
 import { features } from '@/lib/plans';
+import { cashbackOn, commissionOn } from '@/lib/purchase';
 import type { Metadata } from 'next';
 import { buy, submitReview } from '@/app/actions/customer';
 import ActionForm from '@/components/ActionForm';
@@ -63,6 +64,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     customer ? prisma.review.findUnique({ where: { customerId_listingId: { customerId: customer.id, listingId: listing.id } } }) : Promise.resolve(null),
   ]);
   const stock = stockOf(listing);
+  const cashback = await cashbackOn(livePrice(listing), await commissionOn(livePrice(listing)));
   // 3 Months & Yearly stores: "More from this store" (same category first)
   const related = f.fullStorefront
     ? (
@@ -188,6 +190,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <span className={`badge ${stock ? 'bg-[#0F3B2C] text-success' : 'bg-[#3A1520] text-danger'}`}>{stock ? `${stock} in stock` : 'Sold out'}</span>
               {listing._count.orders > 0 && <span className="badge bg-line text-soft">{listing._count.orders} sold</span>}
+              {cashback > 0 && <span className="badge bg-[#0F3B2C] text-success">🎁 {naira(cashback)} cashback</span>}
               {rating._count > 0 && <a href="#reviews"><Stars value={rating._avg.rating ?? 0} count={rating._count} /></a>}
             </div>
           </div>

@@ -338,6 +338,10 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
       const n = Number(fd.get('commissionPercent'));
       return Number.isFinite(n) && n >= 0 && n <= 50 ? n : current.commissionPercent;
     })(),
+    cashbackPercent: (() => {
+      const n = Number(fd.get('cashbackPercent'));
+      return Number.isFinite(n) && n >= 0 && n <= 10 ? Math.round(n * 10) / 10 : current.cashbackPercent;
+    })(),
   };
   await prisma.setting.upsert({ where: { key: 'site' }, create: { key: 'site', value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
   revalidateTag('settings');

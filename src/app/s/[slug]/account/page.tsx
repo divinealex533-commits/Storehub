@@ -403,7 +403,7 @@ async function WalletTab({ customerId, balance, storeId, base, canTopUp }: { cus
     prisma.walletTx.aggregate({ where: { customerId: { in: members }, amount: { gt: 0 } }, _sum: { amount: true } }),
     prisma.walletTx.aggregate({ where: { customerId: { in: members }, amount: { lt: 0 } }, _sum: { amount: true } }),
   ]);
-  const icon = { DEPOSIT: '⬇', PURCHASE: '🛍', REFUND: '↩', ADJUSTMENT: '✎', REFERRAL: '🎁' } as const;
+  const icon = { DEPOSIT: '⬇', PURCHASE: '🛍', REFUND: '↩', ADJUSTMENT: '✎', REFERRAL: '🎁', CASHBACK: '💸' } as const;
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
       <section className="space-y-5">

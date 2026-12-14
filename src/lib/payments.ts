@@ -11,6 +11,34 @@ import { getSettings } from './settings';
 import { extendStore } from './subscription';
 
 /**
+ * 🛡 Fraud guard. A buyer who has never paid successfully and keeps starting big payments that never go
+ * through (e.g. 3 × ₦159,400 in a day) is paused in every store and the admin is alerted.
+ * Buyers with at least one successful payment are never paused automatically.
+ */
+const GUARD = { hours: 24, bigCount: 2, bigTotal: 300_000_00, anyCount: 6 };
+
+async function fraudCheck(customerId: string, email: string, amount: number): Promise<string | null> {
+  const since = new Date(Date.now() - GUARD.hours * 3_600_000);
+  const buyer = { purpose: { in: ['CHECKOUT', 'TOPUP'] as PaymentPurpose[] }, OR: [{ customerId }, { email }] };
+  const everPaid = await prisma.payment.count({ where: { ...buyer, status: 'SUCCESS' } });
+  if (everPaid) return null;
+  const unpaid = await prisma.payment.aggregate({ where: { ...buyer, status: { in: ['PENDING', 'FAILED'] }, createdAt: { gte: since } }, _count: true, _sum: { amount: true } });
+  const count = unpaid._count;
+  const total = (unpaid._sum.amount ?? 0) + amount;
+  if (!((count >= GUARD.bigCount && total >= GUARD.bigTotal) || count >= GUARD.anyCount)) return null;
+
+  const reason = `Paused automatically: ${count + 1} payments in ${GUARD.hours}h that were not paid (₦${Math.round(total / 100).toLocaleString()}). Contact support.`;
+  const c = await prisma.customer.findUnique({ where: { id: customerId }, select: { name: true, storeId: true } });
+  await prisma.customer.updateMany({
+    where: { email, resellerId: null, banned: false },
+    data: { banned: true, blockReason: reason, blockedAt: new Date(), blockedByAdmin: true, sessionVersion: { increment: 1 } },
+  });
+  await logActivity({ storeId: c?.storeId, actor: 'system', action: 'fraud.paused', detail: `🛡 ${c?.name ?? email} (${email}) paused: ${count + 1} unpaid payments, ₦${Math.round(total / 100).toLocaleString()} in ${GUARD.hours}h.` });
+  notifyAdmins({ title: '🛡 Suspicious buyer paused', body: `${c?.name ?? email}: ${count + 1} unpaid payments (₦${Math.round(total / 100).toLocaleString()}) today. Check Customers to unblock.`, url: '/admin/customers?f=blocked', tag: 'fraud' });
+  return 'Your account has been paused for a security check. Please contact support on WhatsApp.';
+}
+
+/**
  * Online payments through Flutterwave and Paystack.
  * Keys: FLW_SECRET_KEY (+ FLW_SECRET_HASH for webhooks) and PAYSTACK_SECRET_KEY.
  * Money is in kobo inside the site; Flutterwave takes naira, Paystack takes kobo.
@@ -52,6 +80,10 @@ export async function startPayment(opts: {
 }): Promise<{ url: string } | { error: string }> {
   if (!(await availableProviders()).includes(opts.provider)) return { error: `${PROVIDER_NAME[opts.provider]} is not available right now.` };
   if (opts.amount < 10000) return { error: 'The smallest online payment is ₦100.' };
+  if (opts.customerId && (opts.purpose === 'CHECKOUT' || opts.purpose === 'TOPUP')) {
+    const stop = await fraudCheck(opts.customerId, opts.email, opts.amount);
+    if (stop) return { error: stop };
+  }
   const reference = newReference();
   await prisma.payment.create({
     data: {

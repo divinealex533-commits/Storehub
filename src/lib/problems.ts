@@ -103,20 +103,22 @@ export async function refundProblem(problemId: string, by: 'seller' | 'admin', s
     });
     if (!p) throw new BuyError('This report is already closed.');
     const o = p.order;
-    const claimed = await tx.orderProblem.updateMany({ where: { id: p.id, status: { in: UNRESOLVED } }, data: { status: 'REFUNDED', refundAmount: o.amount, resolvedBy: by, resolvedAt: new Date() } });
+    // Cashback they already got on this item is kept back, so a refund never pays out twice
+    const back = Math.max(0, o.amount - o.cashback);
+    const claimed = await tx.orderProblem.updateMany({ where: { id: p.id, status: { in: UNRESOLVED } }, data: { status: 'REFUNDED', refundAmount: back, resolvedBy: by, resolvedAt: new Date() } });
     if (!claimed.count) throw new BuyError('This report is already closed.');
     if (p.customer.resellerId) {
       await tx.user.update({ where: { id: p.customer.resellerId }, data: { balance: { increment: o.amount } } });
       await tx.resellerTx.create({ data: { userId: p.customer.resellerId, type: 'refund', amount: o.amount, description: `Refund: bad log, ${o.listing.title} (${p.store.name})` } });
     } else {
-      await tx.customer.update({ where: { id: await walletIdOf(tx, p.customer.id) }, data: { balance: { increment: o.amount } } });
-      await tx.walletTx.create({ data: { storeId: p.storeId, customerId: p.customer.id, type: 'REFUND', amount: o.amount, description: `Refund: bad log, ${o.listing.title}` } });
+      await tx.customer.update({ where: { id: await walletIdOf(tx, p.customer.id) }, data: { balance: { increment: back } } });
+      await tx.walletTx.create({ data: { storeId: p.storeId, customerId: p.customer.id, type: 'REFUND', amount: back, description: `Refund: bad log, ${o.listing.title}${o.cashback ? ' (minus cashback you got)' : ''}` } });
     }
     await tx.store.update({
       where: { id: p.storeId },
       data: { balance: { decrement: o.sellerAmount }, earnedTotal: { decrement: o.sellerAmount }, commissionTotal: { decrement: o.commission } },
     });
-    return { ...p, amount: o.amount };
+    return { ...p, amount: back };
   }).then((p) => {
     if (!p.customer.resellerId) tellBuyer(p.customer.id, '💸 Refunded to your wallet', `₦${(p.amount / 100).toLocaleString()} for ${p.order.listing.title} is back in your wallet.`);
     return p;

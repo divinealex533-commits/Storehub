@@ -4,12 +4,15 @@ import { PLAN_ORDER, PLANS } from '@/lib/plans';
 import { saveSettings } from '@/app/actions/admin';
 import ActionForm from '@/components/ActionForm';
 import PageTitle from '@/components/PageTitle';
+import { prisma } from '@/lib/db';
+import { naira } from '@/lib/format';
 
 export const metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
 
 export default async function SettingsPage() {
   const s = await getSettings();
+  const cashback = await prisma.walletTx.aggregate({ where: { type: 'CASHBACK' }, _sum: { amount: true } });
   const input = (name: string, label: string, value: string, extra: InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div>
       <label htmlFor={name} className="label">{label}</label>
@@ -35,8 +38,10 @@ export default async function SettingsPage() {
           <h2 className="pt-2 font-semibold text-white">Money</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {input('commissionPercent', 'Your commission: % of every item sold', String(s.commissionPercent), { type: 'number', min: 0, max: 50, step: 'any', required: true })}
+            {input('cashbackPercent', 'Cashback to buyers: % back into their wallet on every purchase (0 = off)', String(s.cashbackPercent), { type: 'number', min: 0, max: 10, step: '0.1', required: true })}
             {input('minWithdrawal', 'Smallest withdrawal a seller can ask for (₦)', String(s.minWithdrawal), { type: 'number', min: 100, required: true })}
           </div>
+          <p className="text-xs text-muted">Cashback comes out of your commission (never more than it) and is taken back if the order is refunded. Paid to buyers so far: {naira(cashback._sum.amount ?? 0)}.</p>
           <h2 className="pt-2 font-semibold text-white">Bad log reports</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {input('problemWindowHours', 'Buyers can report a bad log within (hours after buying)', String(s.problemWindowHours), { type: 'number', min: 1, max: 720, required: true })}
