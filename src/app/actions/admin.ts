@@ -439,3 +439,11 @@ export async function setStoreVerified(fd: FormData) {
   revalidatePath('/admin/verification');
   revalidatePath('/', 'layout');
 }
+
+/** "Send me last week's report now" (Site checker page). */
+export async function sendReportNow(_: FormState): Promise<FormState> {
+  await requireAdmin();
+  const { sendWeeklyReport, reportText } = await import('@/lib/weeklyReport');
+  const r = await sendWeeklyReport();
+  return { ok: `Sent to your phone: ${reportText(r)}` };
+}

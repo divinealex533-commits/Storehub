@@ -5,7 +5,8 @@ import { prisma } from '@/lib/db';
 import { timeAgo } from '@/lib/format';
 import { runHealthChecks, type Check, type CheckStatus } from '@/lib/health';
 import { originFrom } from '@/lib/payments';
-import { clearSiteErrors } from '@/app/actions/admin';
+import { clearSiteErrors, sendReportNow } from '@/app/actions/admin';
+import ActionForm from '@/components/ActionForm';
 import Help from '@/components/Help';
 import PageTitle from '@/components/PageTitle';
 import SubmitButton from '@/components/SubmitButton';
@@ -53,6 +54,16 @@ export default async function HealthPage() {
           </p>
         </div>
         <Link href="/admin/health" prefetch={false} className="btn btn-primary">🔄 Check again</Link>
+      </section>
+
+      <section className="card flex flex-wrap items-center gap-3 p-5">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold text-white">📊 Weekly report</h2>
+          <p className="text-sm text-muted">Every Monday from 8am you get last week’s numbers on your phone (turn on notifications on the Overview page).</p>
+        </div>
+        <ActionForm action={sendReportNow} submit="Send last week’s report now" pendingText="Sending…" buttonClass="btn btn-ghost btn-sm">
+          <span className="hidden" />
+        </ActionForm>
       </section>
 
       <Help

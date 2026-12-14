@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { scheduleWeeklyReport } from '@/lib/weeklyReport';
 import AppShell from '@/components/AppShell';
 import type { NavItem } from '@/components/SideNav';
 import { prisma } from '@/lib/db';
@@ -10,6 +11,7 @@ export const metadata = { title: { default: 'Admin', template: '%s · Admin' } }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const admin = await requireAdmin();
+  scheduleWeeklyReport();
   const [s, subs, domains, withdrawals, blocked, keyRequests, problems, ypg, siteErrors, verifyWaiting] = await Promise.all([
     getSettings(),
     prisma.subscription.count({ where: { status: 'PENDING' } }),
