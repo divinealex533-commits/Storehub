@@ -13,6 +13,8 @@ import { loadStore } from '@/lib/storePage';
 import { DEFAULT_STORE_ACCENT, storeTier, themeStyleOf } from '@/lib/storeTier';
 import { customerLogout } from '@/app/actions/customer';
 import CustomerMenu from '@/components/CustomerMenu';
+import AnnouncementBar from '@/components/AnnouncementBar';
+import { liveAnnouncements } from '@/lib/announcements';
 import ContinueAs from '@/components/ContinueAs';
 import { mainSiteBuyer } from '@/lib/buyerStore';
 
@@ -138,6 +140,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
         </div>
       </header>
 
+      <AnnouncementBar items={await liveAnnouncements('BUYERS')} moreHref={`${process.env.SITE_URL ?? ''}/announcements`} />
       {reminder && <CheckoutReminder r={reminder} />}
 
       <main className={`relative flex-1 ${plus && !closed ? 'pb-20 md:pb-0' : ''}`}>

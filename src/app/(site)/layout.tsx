@@ -8,6 +8,8 @@ import { getSession } from '@/lib/auth';
 import { mainSiteBuyer } from '@/lib/buyerStore';
 import { customerLogout } from '@/app/actions/customer';
 import CustomerMenu from '@/components/CustomerMenu';
+import AnnouncementBar from '@/components/AnnouncementBar';
+import { liveAnnouncements } from '@/lib/announcements';
 import { getSettings, telegramLink, whatsappLink } from '@/lib/settings';
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
@@ -15,11 +17,13 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
   const [s, session] = await Promise.all([getSettings(), getSession()]);
   // A buyer (account in the site's own store) stays logged in across the whole site
   const buyer = session ? null : await mainSiteBuyer();
+  const announcements = await liveAnnouncements(...(session?.role === 'USER' || session?.role === 'ADMIN' ? (['BUYERS', 'SELLERS'] as const) : (['BUYERS'] as const)));
   const wa = whatsappLink(s.whatsapp);
   const tg = telegramLink(s.telegram);
   return (
     <div className="flex min-h-screen flex-col">
       {s.announcement && <div className="bg-accent px-4 py-2 text-center text-sm font-medium text-white">{s.announcement}</div>}
+      <AnnouncementBar items={announcements} />
       <header className="sticky top-0 z-30 border-b border-line bg-ink/85 backdrop-blur">
         <div className="container-x flex items-center justify-between gap-3 py-3">
           <Link href="/" className="shrink-0"><Logo name={s.name} /></Link>
@@ -55,6 +59,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
             <a href="/developers" className="hover:text-white">API for resellers</a>
             {s.numbersUrl && <a href={s.numbersUrl} target="_blank" rel="noopener noreferrer" className="hover:text-white">Buy numbers</a>}
             {s.boostingUrl && <a href={s.boostingUrl} target="_blank" rel="noopener noreferrer" className="hover:text-white">Boosting</a>}
+            <Link href="/announcements" className="hover:text-white">📢 News</Link>
             <Link href="/terms" className="hover:text-white">Terms</Link>
             <Link href="/refunds" className="hover:text-white">Refunds</Link>
             <Link href="/privacy" className="hover:text-white">Privacy</Link>

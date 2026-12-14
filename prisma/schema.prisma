@@ -782,3 +782,28 @@ model BuyerMessage {
 
   @@index([chatId, createdAt])
 }
+
+enum Audience {
+  ALL
+  BUYERS
+  SELLERS
+}
+
+/// Admin announcements: a bar across the site / dashboards, plus the public news page
+model Announcement {
+  id        String    @id @default(cuid())
+  title     String
+  body      String    @default("")
+  audience  Audience  @default(ALL)
+  /// "info", "success", "warning" or "promo"
+  tone      String    @default("info")
+  linkUrl   String    @default("")
+  linkText  String    @default("")
+  pinned    Boolean   @default(true)
+  startsAt  DateTime  @default(now())
+  endsAt    DateTime?
+  pushSent  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@index([startsAt])
+}

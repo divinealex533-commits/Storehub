@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import AppShell from '@/components/AppShell';
+import AnnouncementBar from '@/components/AnnouncementBar';
+import { liveAnnouncements } from '@/lib/announcements';
 import type { NavItem } from '@/components/SideNav';
 import { prisma } from '@/lib/db';
 import { requireSeller } from '@/lib/auth';
@@ -51,6 +53,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         </span>
       }
     >
+      <div className="overflow-hidden rounded-2xl empty:hidden"><AnnouncementBar items={await liveAnnouncements('SELLERS')} /></div>
       {children}
     </AppShell>
   );

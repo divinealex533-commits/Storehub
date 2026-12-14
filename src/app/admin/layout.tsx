@@ -28,6 +28,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const items: NavItem[] = [
     { href: '/admin', label: 'Overview', icon: '🏠', exact: true, group: 'Dashboard' },
     { href: '/admin/health', label: 'Site checker', icon: '🩺', badge: siteErrors, group: 'Dashboard' },
+    { href: '/admin/announcements', label: 'Announcements', icon: '📢', group: 'Dashboard' },
     { href: '/admin/activity', label: 'Activity log', icon: '📜', group: 'Dashboard' },
     { href: '/admin/subscriptions', label: 'Subscriptions', icon: '💳', badge: subs, group: 'Money' },
     { href: '/admin/withdrawals', label: 'Withdrawals', icon: '💸', badge: withdrawals, group: 'Money' },

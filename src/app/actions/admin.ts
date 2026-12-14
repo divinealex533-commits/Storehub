@@ -447,3 +447,50 @@ export async function sendReportNow(_: FormState): Promise<FormState> {
   const r = await sendWeeklyReport();
   return { ok: `Sent to your phone: ${reportText(r)}` };
 }
+
+/* ───────── Announcements ───────── */
+
+const TONES = ['info', 'success', 'warning', 'promo'];
+
+export async function createAnnouncement(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  const title = String(fd.get('title') ?? '').trim().slice(0, 120);
+  const body = String(fd.get('body') ?? '').trim().slice(0, 2000);
+  const audience = (['ALL', 'BUYERS', 'SELLERS'].includes(String(fd.get('audience'))) ? String(fd.get('audience')) : 'ALL') as 'ALL' | 'BUYERS' | 'SELLERS';
+  const tone = TONES.includes(String(fd.get('tone'))) ? String(fd.get('tone')) : 'info';
+  const linkUrl = String(fd.get('linkUrl') ?? '').trim().slice(0, 300);
+  const linkText = String(fd.get('linkText') ?? '').trim().slice(0, 40);
+  const days = Math.round(Number(fd.get('days') ?? 0));
+  const pinned = fd.get('pinned') === 'on';
+  const push = fd.get('push') === 'on';
+  if (title.length < 3) return { error: 'Write a short title.' };
+  if (linkUrl && !/^(https?:\/\/|\/)/i.test(linkUrl)) return { error: 'The link must start with https:// or /' };
+  const a = await prisma.announcement.create({
+    data: { title, body, audience, tone, linkUrl, linkText, pinned, endsAt: days > 0 ? new Date(Date.now() + days * 86_400_000) : null },
+  });
+  let reached = 0;
+  if (push) {
+    const { broadcast } = await import('@/lib/push');
+    const site = (process.env.SITE_URL ?? 'https://resellersmarketplace.store').replace(/\/$/, '');
+    reached = await broadcast(audience, { title: `📢 ${title}`, body: body.slice(0, 140) || 'Tap to read', url: linkUrl.startsWith('http') ? linkUrl : `${site}${linkUrl || '/announcements'}`, tag: `ann-${a.id}` });
+    await prisma.announcement.update({ where: { id: a.id }, data: { pushSent: true } });
+  }
+  await logActivity({ actor: 'admin', action: 'announcement.posted', detail: `Announcement posted (${audience.toLowerCase()}): ${title}` });
+  revalidateTag('announcements');
+  revalidatePath('/admin/announcements');
+  return { ok: `Posted${push ? ` and sent to ${reached} phone${reached === 1 ? '' : 's'}` : ''}.` };
+}
+
+export async function endAnnouncement(fd: FormData) {
+  await requireAdmin();
+  await prisma.announcement.update({ where: { id: String(fd.get('id')) }, data: { endsAt: new Date() } });
+  revalidateTag('announcements');
+  revalidatePath('/admin/announcements');
+}
+
+export async function deleteAnnouncement(fd: FormData) {
+  await requireAdmin();
+  await prisma.announcement.delete({ where: { id: String(fd.get('id')) } }).catch(() => undefined);
+  revalidateTag('announcements');
+  revalidatePath('/admin/announcements');
+}

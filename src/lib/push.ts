@@ -37,11 +37,12 @@ async function deliver(where: Prisma.PushSubscriptionWhereInput, msg: PushMessag
   if (!subs.length) return 0;
   let ok = 0;
   const keys = await vapidKeys();
-  await Promise.all(
-    subs.map(async (s) => {
+  // Big broadcasts go out 50 phones at a time
+  for (let i = 0; i < subs.length; i += 50) await Promise.all(
+    subs.slice(i, i + 50).map(async (s) => {
       try {
         // Customers' links are relative to their store (main site path or the store's own domain)
-        const status = await sendPush(s, s.home ? { ...msg, url: s.home.replace(/\/$/, '') + (msg.url ?? '/') } : msg, keys, subject());
+        const status = await sendPush(s, s.home && !/^https?:/.test(msg.url ?? '') ? { ...msg, url: s.home.replace(/\/$/, '') + (msg.url ?? '/') } : msg, keys, subject());
         codes.push(status);
         if (status >= 200 && status < 300) ok++;
         if (status === 404 || status === 410) await prisma.pushSubscription.delete({ where: { id: s.id } }).catch(() => undefined);
@@ -84,6 +85,13 @@ export function notifyCustomer(customerId: string, msg: PushMessage) {
 /** Every customer of a store who turned notifications on (e.g. "new stock just arrived"). */
 export function notifyStoreCustomers(storeId: string, msg: PushMessage) {
   later(() => deliver({ customer: { storeId, banned: false } }, msg, [], 500));
+}
+
+/** Announcement to everyone with notifications on (buyers, sellers or both). Returns phones reached. */
+export async function broadcast(audience: 'ALL' | 'BUYERS' | 'SELLERS', msg: PushMessage) {
+  const where: Prisma.PushSubscriptionWhereInput =
+    audience === 'BUYERS' ? { customerId: { not: null } } : audience === 'SELLERS' ? { user: { role: 'USER' } } : { OR: [{ customerId: { not: null } }, { user: { role: { in: ['USER', 'RESELLER'] } } }] };
+  return deliver(where, msg, [], 5000);
 }
 
 export function notifyAdmins(msg: PushMessage) {
